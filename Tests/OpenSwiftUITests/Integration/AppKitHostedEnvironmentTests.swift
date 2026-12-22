@@ -115,7 +115,7 @@ private func anchorViews(in view: NSView) -> [NSView] {
 // A popover waits for its anchor to have a size, so it holds the environment it was given.
 @Test
 @MainActor
-func popoverWaitingForItsAnchorFollowsAnyKey() {
+func popoverWaitingForItsAnchorFollowsAnyKey() async throws {
     let labels = Labels()
     func content(_ label: String) -> some View {
         PopoverAnchor(labels: labels)
@@ -132,23 +132,24 @@ func popoverWaitingForItsAnchorFollowsAnyKey() {
     window.contentView = container
     defer { window.close() }
 
-    func settle(while condition: () -> Bool) {
+    // Suspends: the popover is presented from the main queue.
+    func settle(while condition: () -> Bool) async throws {
         let end = Date().addingTimeInterval(3)
         repeat {
             host.layoutSubtreeIfNeeded()
-            RunLoop.current.run(until: Date().addingTimeInterval(0.02))
+            try await Task.sleep(nanoseconds: 20_000_000)
         } while condition() && Date() < end
     }
 
-    settle { anchorViews(in: host).isEmpty }
+    try await settle { anchorViews(in: host).isEmpty }
     #expect(!anchorViews(in: host).isEmpty)
 
     host.rootView = content("b")
-    settle { false }
+    try await settle { false }
     #expect(labels.seen.isEmpty)
 
     host.frame = frame
-    settle { labels.seen.isEmpty }
+    try await settle { labels.seen.isEmpty }
     #expect(labels.seen.last == "b")
 }
 
