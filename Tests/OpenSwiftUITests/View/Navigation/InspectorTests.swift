@@ -59,6 +59,16 @@ extension SplitFixture {
     fileprivate var toolbarItemCount: Int {
         window.toolbar?.items.count ?? 0
     }
+
+    // Suspends, so that work on the main queue runs.
+    fileprivate func settleInspector(until condition: () -> Bool) async throws {
+        let end = Date().addingTimeInterval(3)
+        repeat {
+            host.layoutSubtreeIfNeeded()
+            descendants(of: NSView.self, in: host).forEach { $0.layoutSubtreeIfNeeded() }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        } while !condition() && Date() < end
+    }
 }
 
 @MainActor
@@ -66,7 +76,7 @@ extension SplitFixture {
 struct InspectorTests {
     @Test
     @available(macOS 14.0, *)
-    func startsClosedAndFollowsTheBinding() {
+    func startsClosedAndFollowsTheBinding() async throws {
         let store = PresentationStore(false)
         var content = ""
         func view(_ name: String) -> Inspected {
@@ -74,77 +84,77 @@ struct InspectorTests {
         }
         let fixture = SplitFixture(rootView: view("a"))
         defer { fixture.window.close() }
-        fixture.settle { content == "a" && fixture.isInspectorCollapsed != nil }
+        try await fixture.settleInspector { content == "a" && fixture.isInspectorCollapsed != nil }
         #expect(fixture.isInspectorCollapsed == true)
 
         store.value = true
         fixture.host.rootView = view("b")
-        fixture.settle { fixture.inspectorWidth == 270 && fixture.isInspectorCollapsed == false }
+        try await fixture.settleInspector { fixture.inspectorWidth == 270 && fixture.isInspectorCollapsed == false }
         #expect(fixture.isInspectorCollapsed == false)
         #expect(fixture.inspectorWidth == 270)
 
         store.value = false
         fixture.host.rootView = view("c")
-        fixture.settle { fixture.isInspectorCollapsed == true && content == "c" }
+        try await fixture.settleInspector { fixture.isInspectorCollapsed == true && content == "c" }
         #expect(fixture.isInspectorCollapsed == true)
         #expect(store.writes.isEmpty)
     }
 
     @Test
     @available(macOS 14.0, *)
-    func draggingTheInspectorClosedWritesFalse() throws {
+    func draggingTheInspectorClosedWritesFalse() async throws {
         let store = PresentationStore(true)
         let fixture = SplitFixture(rootView: Inspected(store: store))
         defer { fixture.window.close() }
-        fixture.settle { fixture.inspectorWidth == 270 }
+        try await fixture.settleInspector { fixture.inspectorWidth == 270 }
         #expect(store.writes.isEmpty)
 
         try fixture.dragDivider(to: 795)
-        fixture.settle { !store.writes.isEmpty }
+        try await fixture.settleInspector { !store.writes.isEmpty }
         #expect(fixture.isInspectorCollapsed == true)
         #expect(store.writes == [false])
     }
 
     @Test
     @available(macOS 14.0, *)
-    func closedInspectorHasNoToolbarItems() throws {
+    func closedInspectorHasNoToolbarItems() async throws {
         let store = PresentationStore(false)
         let fixture = SplitFixture(rootView: Inspected(name: "a", store: store))
         defer { fixture.window.close() }
-        fixture.settle { false }
+        try await fixture.settleInspector { false }
         #expect(fixture.toolbarItemCount == 0)
 
         store.value = true
         fixture.host.rootView = Inspected(name: "b", store: store)
-        fixture.settle { fixture.toolbarItemCount == 1 }
+        try await fixture.settleInspector { fixture.toolbarItemCount == 1 }
         #expect(fixture.toolbarItemCount == 1)
 
         try fixture.dragDivider(to: 795)
-        fixture.settle { fixture.toolbarItemCount == 0 }
+        try await fixture.settleInspector { fixture.toolbarItemCount == 0 }
         #expect(fixture.toolbarItemCount == 0)
 
         store.value = true
         fixture.host.rootView = Inspected(name: "c", store: store)
-        fixture.settle { fixture.toolbarItemCount == 1 }
+        try await fixture.settleInspector { fixture.toolbarItemCount == 1 }
         #expect(fixture.toolbarItemCount == 1)
 
         store.value = false
         fixture.host.rootView = Inspected(name: "d", store: store)
-        fixture.settle { fixture.toolbarItemCount == 0 }
+        try await fixture.settleInspector { fixture.toolbarItemCount == 0 }
         #expect(fixture.toolbarItemCount == 0)
     }
 
     @Test
     @available(macOS 14.0, *)
-    func widthAppliesAtFirstOpen() throws {
+    func widthAppliesAtFirstOpen() async throws {
         let store = PresentationStore(false)
         let fixture = SplitFixture(rootView: WidthInspected(store: store))
         defer { fixture.window.close() }
-        fixture.settle { fixture.isInspectorCollapsed != nil }
+        try await fixture.settleInspector { fixture.isInspectorCollapsed != nil }
 
         store.value = true
         fixture.host.rootView = WidthInspected(store: store)
-        fixture.settle { fixture.inspectorWidth == 320 }
+        try await fixture.settleInspector { fixture.inspectorWidth == 320 }
         #expect(fixture.inspectorWidth == 320)
         let controller = try #require(fixture.splitView?.delegate as? NSSplitViewController)
         #expect(controller.splitViewItems[1].minimumThickness == 200)
@@ -154,7 +164,7 @@ struct InspectorTests {
 
     @Test(arguments: ["inspector", "splitView"])
     @available(macOS 14.0, *)
-    func nestedWidthDoesNotSizeTheOuterInspector(container: String) throws {
+    func nestedWidthDoesNotSizeTheOuterInspector(container: String) async throws {
         let fixture = SplitFixture(rootView: Color.red.inspector(isPresented: .constant(true)) {
             if container == "inspector" {
                 Color.blue.inspector(isPresented: .constant(true)) {
@@ -170,7 +180,7 @@ struct InspectorTests {
         })
         defer { fixture.window.close() }
 
-        fixture.settle { false }
+        try await fixture.settleInspector { false }
         let controller = try #require(fixture.splitView?.delegate as? NSSplitViewController)
         #expect(controller.splitViewItems[1].minimumThickness == 270)
         #expect(fixture.inspectorWidth == 270)
