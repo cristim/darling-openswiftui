@@ -166,49 +166,58 @@ private struct Windows {
         AppWindowsController.shared = nil
     }
 
-    func turn() {
+    // Suspends: the values are fed from the main queue.
+    func turn() async throws {
         windows.forEach { $0.contentView?.layoutSubtreeIfNeeded() }
-        RunLoop.current.run(until: Date().addingTimeInterval(0.02))
+        try await Task.sleep(nanoseconds: 20_000_000)
     }
 
-    func settle(until condition: () -> Bool) {
+    func settle(until condition: () -> Bool) async throws {
         let end = Date().addingTimeInterval(3)
         repeat {
-            turn()
+            try await turn()
         } while !condition() && Date() < end
     }
 }
 
-@MainActor
-@Suite(.serialized, .disabled(if: attributeGraphVendor == .oag), .tags(.aigc))
-struct FocusedValuesWindowTests {
+// AppWindowsController.shared is global: the suites that set it must not interleave.
+@Suite(.serialized)
+enum AppWindowsControllerSuites {}
+
+extension AppWindowsControllerSuites {
+    @MainActor
+    @Suite(.serialized, .disabled(if: attributeGraphVendor == .oag), .tags(.aigc))
+    struct FocusedValuesWindowTests {}
+}
+
+extension AppWindowsControllerSuites.FocusedValuesWindowTests {
     @Test
-    func eachWindowSeesItsOwnValues() {
+    func eachWindowSeesItsOwnValues() async throws {
         let recorder = Recorder()
         let windows = Windows(app: PairApp(recorder: recorder))
         defer { windows.close() }
 
-        windows.settle { recorder.counts["a"] == 1 && recorder.counts["b"] == 2 }
+        try await windows.settle { recorder.counts["a"] == 1 && recorder.counts["b"] == 2 }
         #expect(recorder.counts["a"] == 1)
         #expect(recorder.counts["b"] == 2)
     }
 
     @Test
-    func paneStateChangeReachesRootAndPane() throws {
+    func paneStateChangeReachesRootAndPane() async throws {
         let recorder = Recorder()
         let windows = Windows(app: SingleApp(content: PaneWindow(recorder: recorder)))
         defer { windows.close() }
 
-        windows.settle { recorder.names["root"] == "initial" && recorder.rename != nil }
+        try await windows.settle { recorder.names["root"] == "initial" && recorder.rename != nil }
         let rename = try #require(recorder.rename)
         rename()
-        windows.settle { recorder.names["root"] == "changed" && recorder.names["pane"] == "changed" }
+        try await windows.settle { recorder.names["root"] == "changed" && recorder.names["pane"] == "changed" }
         #expect(recorder.names["root"] == "changed")
         #expect(recorder.names["pane"] == "changed")
     }
 
     @Test
-    func lateHostGetsTheValues() throws {
+    func lateHostGetsTheValues() async throws {
         let recorder = Recorder()
         // Published outside the view whose state adds the pane, so that adding it feeds nothing.
         let windows = Windows(app: SingleApp(
@@ -216,37 +225,37 @@ struct FocusedValuesWindowTests {
         ))
         defer { windows.close() }
 
-        windows.settle { recorder.showPane != nil }
+        try await windows.settle { recorder.showPane != nil }
         // Let the feed finish before the pane exists.
-        for _ in 0 ..< 10 { windows.turn() }
+        for _ in 0 ..< 10 { try await windows.turn() }
         let showPane = try #require(recorder.showPane)
         showPane()
-        windows.settle { recorder.names["late"] == "a" }
+        try await windows.settle { recorder.names["late"] == "a" }
         #expect(recorder.names["late"] == "a")
     }
 
     @Test
     @available(macOS 11.0, *)
-    func toolbarViewReadsTheValues() {
+    func toolbarViewReadsTheValues() async throws {
         let recorder = Recorder()
         let windows = Windows(app: SingleApp(content: ToolbarWindow(recorder: recorder)))
         defer { windows.close() }
 
-        windows.settle { recorder.names["toolbar"] == "a" }
+        try await windows.settle { recorder.names["toolbar"] == "a" }
         #expect(recorder.names["toolbar"] == "a")
     }
 
     @Test
-    func readingAndPublishingAClosureStops() {
+    func readingAndPublishingAClosureStops() async throws {
         let recorder = Recorder()
         let windows = Windows(app: SingleApp(content: EchoWindow(recorder: recorder)))
         defer { windows.close() }
 
-        windows.settle { recorder.sawAction }
+        try await windows.settle { recorder.sawAction }
         #expect(recorder.sawAction)
-        for _ in 0 ..< 10 { windows.turn() }
+        for _ in 0 ..< 10 { try await windows.turn() }
         let bodies = recorder.bodies
-        for _ in 0 ..< 10 { windows.turn() }
+        for _ in 0 ..< 10 { try await windows.turn() }
         #expect(recorder.bodies == bodies)
     }
 }
