@@ -147,9 +147,11 @@ struct SettingsLaunchTests {
         application.mainMenu = nil
         let existing = Set(application.windows.map(ObjectIdentifier.init))
         let delegate = launch(PlainApp())
+        // Before the suspension, during which other tests open windows.
+        let opened = application.windows.filter { !existing.contains(ObjectIdentifier($0)) }
         await drainMainQueue()
         #expect(application.mainMenu == nil)
-        application.windows.filter { !existing.contains(ObjectIdentifier($0)) }.forEach { $0.close() }
+        opened.forEach { $0.close() }
         withExtendedLifetime(delegate) {}
     }
 
