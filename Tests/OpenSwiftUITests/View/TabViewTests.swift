@@ -118,7 +118,7 @@ struct TabViewTests {
     }
 
     @Test(.disabled(if: attributeGraphVendor == .oag))
-    func childrenWithEqualIDsHaveTheirOwnTabs() throws {
+    func childrenWithEqualIDsHaveTheirOwnTabs() async throws {
         _ = NSApplication.shared
         let frame = CGRect(x: 0, y: 0, width: 400, height: 300)
         let window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
@@ -127,18 +127,19 @@ struct TabViewTests {
         let host = NSHostingView(rootView: RepeatedIDs(recorder: recorder))
         host.frame = frame
         window.contentView = host
-        func settle(until condition: () -> Bool) {
+        // Suspends: a tab chosen during a graph update is shown from the main queue.
+        func settle(until condition: () -> Bool) async throws {
             let end = Date().addingTimeInterval(3)
             repeat {
                 host.layoutSubtreeIfNeeded()
-                RunLoop.current.run(until: Date().addingTimeInterval(0.02))
+                try await Task.sleep(nanoseconds: 20_000_000)
             } while !condition() && Date() < end
         }
-        settle { recorder.shown == "a0" }
+        try await settle { recorder.shown == "a0" }
         let found = try #require(tabView(in: host))
         #expect(found.numberOfTabViewItems == 4)
         found.selectTabViewItem(at: 2)
-        settle { recorder.shown == "b0" }
+        try await settle { recorder.shown == "b0" }
         #expect(recorder.shown == "b0")
     }
 }
