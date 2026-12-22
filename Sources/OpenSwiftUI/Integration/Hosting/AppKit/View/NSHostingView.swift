@@ -704,6 +704,12 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
     // The gesture recognizer sees a press before this does. A press that SwiftUI content took must
     // not go on up: the window's frame view would start a window drag with it.
     override dynamic open func mouseDown(with nsEvent: NSEvent) {
+        #if OPENSWIFTUI_DARLING
+        // Cocotron does not ask for the context menu on a Control click; the superviews do.
+        if nsEvent.modifierFlags.contains(.control) {
+            return super.mouseDown(with: nsEvent)
+        }
+        #endif
         guard eventBridge.recognizer.takenMouseDown !== nsEvent else {
             return
         }
