@@ -3,6 +3,7 @@
 #if os(macOS)
 import AppKit
 public import Foundation
+public import OpenSwiftUICore
 public import UniformTypeIdentifiers
 
 /// An interface that a drop target implements to follow a drag over its view and to receive the drop.
@@ -233,6 +234,125 @@ final class DropDispatcher {
             return delegate.performDrop(info: info)
         case .cancel, .forbidden:
             return false
+        }
+    }
+}
+
+@available(OpenSwiftUI_v2_0, *)
+extension View {
+    /// Makes the view take drags of the given content types, as the delegate decides.
+    ///
+    /// - Parameters:
+    ///   - supportedContentTypes: The types of content the view takes. The delegate is only asked about drags
+    ///     with at least one conforming item.
+    ///   - delegate: The object that follows the drag and receives the drop.
+    nonisolated public func onDrop(of supportedContentTypes: [UTType], delegate: any DropDelegate) -> some View {
+        background(DropTarget(types: supportedContentTypes, delegate: delegate))
+    }
+}
+
+@available(OpenSwiftUI_v2_0, *)
+nonisolated private struct DropTarget: NSViewRepresentable {
+    var types: [UTType]
+    var delegate: any DropDelegate
+
+    init(types: [UTType], delegate: any DropDelegate) {
+        self.types = types
+        self.delegate = delegate
+    }
+
+    @MainActor
+    func makeCoordinator() -> DropDispatcher {
+        DropDispatcher(types: types, delegate: delegate)
+    }
+
+    @MainActor
+    func makeNSView(context: Context) -> DropTargetView {
+        let view = DropTargetView(frame: .zero)
+        view.dispatcher = context.coordinator
+        return view
+    }
+
+    @MainActor
+    func updateNSView(_ view: DropTargetView, context: Context) {
+        context.coordinator.types = types
+        context.coordinator.delegate = delegate
+        if context.environment.isEnabled {
+            let identifiers = DropDispatcher.draggedTypes(for: types)
+            view.registerForDraggedTypes(identifiers.map { NSPasteboard.PasteboardType(rawValue: $0) })
+        } else {
+            view.unregisterDraggedTypes()
+        }
+    }
+
+    @MainActor
+    static func dismantleNSView(_ view: DropTargetView, coordinator: DropDispatcher) {
+        view.unregisterDraggedTypes()
+        view.dispatcher = nil
+    }
+}
+
+@available(OpenSwiftUI_v2_0, *)
+private final class DropTargetView: NSView {
+    var dispatcher: DropDispatcher?
+
+    override var isFlipped: Bool { true }
+
+    // Drags find the view by its registered types; clicks pass through it.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    @preconcurrency @MainActor
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        let (info, allowed) = read(sender)
+        return (dispatcher?.entered(info).dragOperation ?? []).intersection(allowed)
+    }
+
+    @preconcurrency @MainActor
+    override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        let (info, allowed) = read(sender)
+        return (dispatcher?.updated(info).dragOperation ?? []).intersection(allowed)
+    }
+
+    @preconcurrency @MainActor
+    override func draggingExited(_ sender: (any NSDraggingInfo)?) {
+        guard let sender else { return }
+        dispatcher?.exited(read(sender).info)
+    }
+
+    // A drop refused at release only ends the drag.
+    @preconcurrency @MainActor
+    override func draggingEnded(_ sender: any NSDraggingInfo) {
+        dispatcher?.exited(read(sender).info)
+    }
+
+    @preconcurrency @MainActor
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        dispatcher?.perform(read(sender).info) ?? false
+    }
+
+    /// The drag's state, and the operations its source allows.
+    @MainActor
+    private func read(_ sender: any NSDraggingInfo) -> (info: DropInfo, allowed: NSDragOperation) {
+        // Darling's AppKit declares these as methods, without nullability.
+        #if OPENSWIFTUI_DARLING
+        let pasteboard: NSPasteboard = sender.draggingPasteboard()
+        let location = sender.draggingLocation()
+        let allowed = sender.draggingSourceOperationMask()
+        #else
+        let pasteboard = sender.draggingPasteboard
+        let location = sender.draggingLocation
+        let allowed = sender.draggingSourceOperationMask
+        #endif
+        return (DropInfo(location: convert(location, from: nil), pasteboard: pasteboard), allowed)
+    }
+}
+
+extension DropOperation {
+    fileprivate var dragOperation: NSDragOperation {
+        switch self {
+        case .copy: .copy
+        case .move: .move
+        case .cancel, .forbidden: []
         }
     }
 }

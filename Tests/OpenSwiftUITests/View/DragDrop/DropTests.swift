@@ -150,4 +150,43 @@ func draggedDataIsReadWhenTheProvidersAreMade() async throws {
     }
     #expect(data == Data("hello".utf8))
 }
+
+@MainActor
+private func registeredViews(in view: NSView) -> [NSView] {
+    (view.registeredDraggedTypes.isEmpty ? [] : [view]) + view.subviews.flatMap { registeredViews(in: $0) }
+}
+
+@Test
+@MainActor
+func onDropRegistersAViewThatClicksPassThrough() throws {
+    let frame = CGRect(x: 0, y: 0, width: 100, height: 100)
+    let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    let host = NSHostingView(rootView: Color.red.onDrop(of: [.pdf], delegate: Recorder()))
+    host.frame = frame
+    window.contentView = host
+    defer { window.close() }
+    host.layoutSubtreeIfNeeded()
+    let views = registeredViews(in: host)
+    let view = try #require(views.first)
+    #expect(views.count == 1)
+    #expect(Set(view.registeredDraggedTypes.map(\.rawValue)) == ["com.adobe.pdf", "public.file-url"])
+    #expect(view.isFlipped)
+    #expect(view.hitTest(NSPoint(x: view.frame.midX, y: view.frame.midY)) == nil)
+    #expect(view.frame.size == frame.size)
+}
+
+@Test
+@MainActor
+func disabledViewTakesNoDrops() {
+    let frame = CGRect(x: 0, y: 0, width: 100, height: 100)
+    let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    let host = NSHostingView(rootView: Color.red.onDrop(of: [.pdf], delegate: Recorder()).disabled(true))
+    host.frame = frame
+    window.contentView = host
+    defer { window.close() }
+    host.layoutSubtreeIfNeeded()
+    #expect(registeredViews(in: host).isEmpty)
+}
 #endif
