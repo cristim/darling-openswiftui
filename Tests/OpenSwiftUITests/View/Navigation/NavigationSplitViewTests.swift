@@ -41,6 +41,16 @@ private struct SplitFixture<Content: View> {
             RunLoop.current.run(until: Date().addingTimeInterval(0.02))
         } while !condition() && Date() < end
     }
+
+    // Suspends, so that work on the main queue runs.
+    func settleMainQueue(until condition: () -> Bool) async throws {
+        let end = Date().addingTimeInterval(3)
+        repeat {
+            host.layoutSubtreeIfNeeded()
+            descendants(of: NSView.self, in: host).forEach { $0.layoutSubtreeIfNeeded() }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        } while !condition() && Date() < end
+    }
 }
 
 private final class Recorder {
@@ -360,7 +370,7 @@ struct NavigationSplitViewTests {
 
     @Test
     @available(macOS 13.0, *)
-    func toolbarItemsOfBothColumnsReachTheWindow() {
+    func toolbarItemsOfBothColumnsReachTheWindow() async throws {
         let fixture = SplitFixture(rootView: NavigationSplitView {
             Color.red.toolbar { ToolbarItem { Color.blue.frame(width: 20, height: 20) } }
         } detail: {
@@ -368,7 +378,7 @@ struct NavigationSplitViewTests {
         })
         defer { fixture.window.close() }
 
-        fixture.settle { fixture.window.toolbar?.items.count == 2 }
+        try await fixture.settleMainQueue { fixture.window.toolbar?.items.count == 2 }
         #expect(fixture.window.toolbar?.items.count == 2)
     }
 
@@ -465,38 +475,38 @@ struct NavigationSplitViewTests {
 
     @Test(arguments: ["detailOnly", "doubleColumn", "all"])
     @available(macOS 13.0, *)
-    func initialVisibility(name: String) {
+    func initialVisibility(name: String) async throws {
         let value: NavigationSplitViewVisibility = name == "detailOnly" ? .detailOnly : name == "all" ? .all : .doubleColumn
         let store = VisibilityStore(value)
         let fixture = SplitFixture(rootView: BoundColumns(store: store, recorder: Recorder()))
         defer { fixture.window.close() }
 
-        fixture.settle { fixture.isSidebarCollapsed != nil }
+        try await fixture.settleMainQueue { fixture.isSidebarCollapsed != nil }
         #expect(fixture.isSidebarCollapsed == (name == "detailOnly"))
         #expect(store.writes.isEmpty)
     }
 
     @Test
     @available(macOS 13.0, *)
-    func bindingChangesTheSidebarWithoutBeingWritten() {
+    func bindingChangesTheSidebarWithoutBeingWritten() async throws {
         let store = VisibilityStore(.all)
         let recorder = Recorder()
         let fixture = SplitFixture(rootView: BoundColumns(name: "a", store: store, recorder: recorder))
         defer { fixture.window.close() }
-        fixture.settle { recorder.detail == "a" }
+        try await fixture.settleMainQueue { recorder.detail == "a" }
 
         store.value = .detailOnly
         fixture.host.rootView = BoundColumns(name: "b", store: store, recorder: recorder)
-        fixture.settle { fixture.isSidebarCollapsed == true }
+        try await fixture.settleMainQueue { fixture.isSidebarCollapsed == true }
         #expect(fixture.isSidebarCollapsed == true)
 
         store.value = .doubleColumn
         fixture.host.rootView = BoundColumns(name: "c", store: store, recorder: recorder)
-        fixture.settle { fixture.isSidebarCollapsed == false && recorder.detail == "c" }
+        try await fixture.settleMainQueue { fixture.isSidebarCollapsed == false && recorder.detail == "c" }
         #expect(fixture.isSidebarCollapsed == false)
         // Neither the changes nor an update that leaves the value alone writes it.
         fixture.host.rootView = BoundColumns(name: "d", store: store, recorder: recorder)
-        fixture.settle { recorder.detail == "d" }
+        try await fixture.settleMainQueue { recorder.detail == "d" }
         #expect(store.writes.isEmpty)
     }
 
@@ -534,16 +544,16 @@ struct NavigationSplitViewTests {
 
     @Test
     @available(macOS 13.0, *)
-    func collapseDuringAnUpdateStillReachesTheBinding() throws {
+    func collapseDuringAnUpdateStillReachesTheBinding() async throws {
         let trigger = CollapseTrigger()
         let recorder = Recorder()
         let fixture = SplitFixture(rootView: StateColumns(trigger: trigger, recorder: recorder))
         defer { fixture.window.close() }
-        fixture.settle { fixture.isSidebarCollapsed != nil && recorder.change != nil }
+        try await fixture.settleMainQueue { fixture.isSidebarCollapsed != nil && recorder.change != nil }
 
         trigger.controller = try #require(fixture.splitView?.delegate as? NSSplitViewController)
         try #require(recorder.change)()
-        fixture.settle { recorder.detail == "detailOnly" }
+        try await fixture.settleMainQueue { recorder.detail == "detailOnly" }
         #expect(recorder.detail == "detailOnly")
     }
 
@@ -573,11 +583,11 @@ struct NavigationSplitViewTests {
 
     @Test
     @available(macOS 13.0, *)
-    func columnWidths() throws {
+    func columnWidths() async throws {
         let fixture = SplitFixture(rootView: WidthColumns(ideal: 260))
         defer { fixture.window.close() }
 
-        fixture.settle { fixture.sidebarWidth == 260 }
+        try await fixture.settleMainQueue { fixture.sidebarWidth == 260 }
         let splitView = try #require(fixture.splitView)
         let controller = try #require(splitView.delegate as? NSSplitViewController)
         #expect(splitView.isVertical && splitView.dividerStyle == .thin)
@@ -588,7 +598,7 @@ struct NavigationSplitViewTests {
 
         // The first request wins, and a single width fixes all three.
         fixture.host.rootView = WidthColumns(ideal: 280, fixed: 240)
-        fixture.settle { fixture.sidebarWidth == 240 }
+        try await fixture.settleMainQueue { fixture.sidebarWidth == 240 }
         #expect(fixture.sidebarWidth == 240)
         #expect(controller.splitViewItems[0].minimumThickness == 240)
         #expect(controller.splitViewItems[0].maximumThickness == 240)
@@ -596,40 +606,40 @@ struct NavigationSplitViewTests {
 
     @Test
     @available(macOS 13.0, *)
-    func draggedDividerSurvivesAnUpdate() throws {
+    func draggedDividerSurvivesAnUpdate() async throws {
         let fixture = SplitFixture(rootView: WidthColumns(ideal: 260))
         defer { fixture.window.close() }
-        fixture.settle { fixture.sidebarWidth == 260 }
+        try await fixture.settleMainQueue { fixture.sidebarWidth == 260 }
 
         try fixture.dragDivider(to: 180)
         #expect(fixture.sidebarWidth == 180)
 
         fixture.host.rootView = WidthColumns(ideal: 280)
-        fixture.settle { false }
+        try await fixture.settleMainQueue { false }
         #expect(fixture.sidebarWidth == 180)
     }
 
     @Test
     @available(macOS 13.0, *)
-    func hiddenSidebarGetsItsWidthWhenFirstShown() {
+    func hiddenSidebarGetsItsWidthWhenFirstShown() async throws {
         let store = VisibilityStore(.detailOnly)
         let fixture = SplitFixture(rootView: WidthColumns(ideal: 260, store: store))
         defer { fixture.window.close() }
 
-        fixture.settle { false }
+        try await fixture.settleMainQueue { false }
         #expect(fixture.isSidebarCollapsed == true)
         #expect(store.writes.isEmpty)
 
         store.value = .all
         fixture.host.rootView = WidthColumns(ideal: 260, store: store)
-        fixture.settle { fixture.sidebarWidth == 260 }
+        try await fixture.settleMainQueue { fixture.sidebarWidth == 260 }
         #expect(fixture.sidebarWidth == 260)
         #expect(store.writes.isEmpty)
     }
 
     @Test
     @available(macOS 13.0, *)
-    func nestedSplitViewKeepsItsWidthsToItself() throws {
+    func nestedSplitViewKeepsItsWidthsToItself() async throws {
         let fixture = SplitFixture(rootView: NavigationSplitView {
             Color.red
         } detail: {
@@ -641,7 +651,7 @@ struct NavigationSplitViewTests {
         })
         defer { fixture.window.close() }
 
-        fixture.settle { false }
+        try await fixture.settleMainQueue { false }
         let controller = try #require(fixture.splitView?.delegate as? NSSplitViewController)
         #expect(controller.splitViewItems[1].minimumThickness < 0)
         #expect(fixture.sidebarWidth == 200)
@@ -650,7 +660,7 @@ struct NavigationSplitViewTests {
     // Ideal, minimum, and the width and minimum that result.
     @Test(arguments: [[60, -1, 60, 60], [90, 200, 200, 200]] as [[CGFloat]])
     @available(macOS 13.0, *)
-    func idealBelowTheMinimumKeepsTheSidebarShown(values: [CGFloat]) throws {
+    func idealBelowTheMinimumKeepsTheSidebarShown(values: [CGFloat]) async throws {
         let store = VisibilityStore(.all)
         let minimum = values[1] < 0 ? nil : values[1]
         let fixture = SplitFixture(rootView: WidthColumns(
@@ -658,8 +668,8 @@ struct NavigationSplitViewTests {
         ))
         defer { fixture.window.close() }
 
-        fixture.settle { fixture.sidebarWidth == values[2] }
-        fixture.settle { false }
+        try await fixture.settleMainQueue { fixture.sidebarWidth == values[2] }
+        try await fixture.settleMainQueue { false }
         let controller = try #require(fixture.splitView?.delegate as? NSSplitViewController)
         #expect(fixture.sidebarWidth == values[2])
         #expect(fixture.isSidebarCollapsed == false)
@@ -670,33 +680,33 @@ struct NavigationSplitViewTests {
 
     @Test
     @available(macOS 13.0, *)
-    func narrowSplitViewGetsTheIdealWidthWhenWidened() throws {
+    func narrowSplitViewGetsTheIdealWidthWhenWidened() async throws {
         let store = VisibilityStore(.all)
         let fixture = SplitFixture(rootView: WidthColumns(ideal: 260, store: store), width: 300)
         defer { fixture.window.close() }
-        fixture.settle { fixture.sidebarWidth != nil }
-        fixture.settle { false }
+        try await fixture.settleMainQueue { fixture.sidebarWidth != nil }
+        try await fixture.settleMainQueue { false }
         #expect(try #require(fixture.sidebarWidth) < 260)
 
         fixture.window.setContentSize(NSSize(width: 800, height: 400))
-        fixture.settle { fixture.sidebarWidth == 260 }
+        try await fixture.settleMainQueue { fixture.sidebarWidth == 260 }
         #expect(fixture.sidebarWidth == 260)
         #expect(store.writes.isEmpty)
     }
 
     @Test
     @available(macOS 13.0, *)
-    func resizeAfterTheIdealWidthLeavesTheDividerAlone() throws {
+    func resizeAfterTheIdealWidthLeavesTheDividerAlone() async throws {
         let store = VisibilityStore(.all)
         let fixture = SplitFixture(rootView: WidthColumns(ideal: 260, store: store))
         defer { fixture.window.close() }
-        fixture.settle { fixture.sidebarWidth == 260 }
+        try await fixture.settleMainQueue { fixture.sidebarWidth == 260 }
         // Moved by the program, which does not count as a drag.
         try #require(fixture.splitView).setPosition(180, ofDividerAt: 0)
-        fixture.settle { fixture.sidebarWidth == 180 }
+        try await fixture.settleMainQueue { fixture.sidebarWidth == 180 }
 
         fixture.window.setContentSize(NSSize(width: 900, height: 400))
-        fixture.settle { false }
+        try await fixture.settleMainQueue { false }
         #expect(fixture.sidebarWidth == 180)
         #expect(store.writes.isEmpty)
     }
