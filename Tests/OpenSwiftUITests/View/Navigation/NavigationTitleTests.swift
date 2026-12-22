@@ -56,11 +56,12 @@ private struct TitleFixture {
         window.contentView = host
     }
 
-    func settle(until condition: () -> Bool) {
+    // Suspends: the title is set from the main queue.
+    func settle(until condition: () -> Bool) async throws {
         let end = Date().addingTimeInterval(3)
         repeat {
             window.contentView?.layoutSubtreeIfNeeded()
-            RunLoop.current.run(until: Date().addingTimeInterval(0.02))
+            try await Task.sleep(nanoseconds: 20_000_000)
         } while !condition() && Date() < end
     }
 }
@@ -69,46 +70,46 @@ private struct TitleFixture {
 @Suite(.serialized, .disabled(if: attributeGraphVendor == .oag), .tags(.aigc))
 struct NavigationTitleTests {
     @Test
-    func titleAndSubtitleFollowThePreferencesAndAreRestored() {
+    func titleAndSubtitleFollowThePreferencesAndAreRestored() async throws {
         guard #available(macOS 11.0, *) else { return }
         let fixture = TitleFixture()
-        fixture.settle { fixture.window.title == "Root" && fixture.window.subtitle == "3 items" }
+        try await fixture.settle { fixture.window.title == "Root" && fixture.window.subtitle == "3 items" }
         #expect(fixture.window.title == "Root")
         #expect(fixture.window.subtitle == "3 items")
 
         fixture.model.set?("Next", "4 items")
-        fixture.settle { fixture.window.title == "Next" && fixture.window.subtitle == "4 items" }
+        try await fixture.settle { fixture.window.title == "Next" && fixture.window.subtitle == "4 items" }
         #expect(fixture.window.title == "Next")
         #expect(fixture.window.subtitle == "4 items")
 
         fixture.model.set?(nil, nil)
-        fixture.settle { fixture.window.title == "Scene" && fixture.window.subtitle == "" }
+        try await fixture.settle { fixture.window.title == "Scene" && fixture.window.subtitle == "" }
         #expect(fixture.window.title == "Scene")
         #expect(fixture.window.subtitle == "")
     }
 
     @Test
-    func hiddenVisibilityHidesTheTitleUntilItIsRemoved() {
+    func hiddenVisibilityHidesTheTitleUntilItIsRemoved() async throws {
         guard #available(macOS 11.0, *) else { return }
         let fixture = TitleFixture(visibility: .hidden)
-        fixture.settle { fixture.window.titleVisibility == .hidden }
+        try await fixture.settle { fixture.window.titleVisibility == .hidden }
         #expect(fixture.window.titleVisibility == .hidden)
 
         fixture.model.set?(nil, nil)
-        fixture.settle { fixture.window.titleVisibility == .visible }
+        try await fixture.settle { fixture.window.titleVisibility == .visible }
         #expect(fixture.window.titleVisibility == .visible)
     }
 
     @Test(arguments: [nil, Visibility.hidden])
-    func aHiddenTitleBarStaysHidden(visibility: Visibility?) {
+    func aHiddenTitleBarStaysHidden(visibility: Visibility?) async throws {
         guard #available(macOS 11.0, *) else { return }
         let fixture = TitleFixture(visibility: visibility, hidesTitleBar: true)
-        fixture.settle { fixture.window.title == "Root" }
+        try await fixture.settle { fixture.window.title == "Root" }
         #expect(fixture.window.title == "Root")
         #expect(fixture.window.titleVisibility == .hidden)
 
         fixture.model.set?(nil, nil)
-        fixture.settle { fixture.window.title == "Scene" }
+        try await fixture.settle { fixture.window.title == "Scene" }
         #expect(fixture.window.title == "Scene")
         #expect(fixture.window.titleVisibility == .hidden)
     }
