@@ -5,6 +5,11 @@
 import OpenSwiftUICore
 import OpenSwiftUITestsSupport
 import Testing
+import Foundation
+
+private final class Running: @unchecked Sendable {
+    var value = true
+}
 
 struct PropertyListTests {
     @Test
@@ -110,6 +115,12 @@ struct PropertyListTests {
     /// The lookup skips a block of 16 elements when its filter rules out both keys.
     @Test
     func valueWithSecondaryLookupBehindOtherElements() {
+        let running = Running()
+        Thread.detachNewThread {
+            Thread.sleep(forTimeInterval: 60)
+            if running.value { fatalError("the lookup did not end") }
+        }
+        defer { running.value = false }
         // The filters are made of type addresses, so one key could match by chance; three do not.
         check(FillerKey<Int>.self)
         check(FillerKey<Bool>.self)
