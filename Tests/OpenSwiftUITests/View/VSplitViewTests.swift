@@ -59,6 +59,51 @@ private struct Fixture {
 
 @MainActor
 @Suite(.serialized)
+struct VSplitViewDiagnostics {
+    private func trial(_ name: String, spin: Bool) throws {
+        for content in ["color", "split"] {
+            var log: [String] = []
+            let top = NSView(), bottom = NSView()
+            let view = content == "color"
+                ? AnyView(Color.red.gesture(DragGesture(minimumDistance: 0, coordinateSpace: .global)
+                    .onChanged { log.append("changed \($0.translation.height)") }
+                    .onEnded { log.append("ended \($0.translation.height)") }))
+                : AnyView(VSplitView { Pane(view: top); Pane(view: bottom) })
+            let fixture = Fixture(view)
+            defer { fixture.window.close() }
+            fixture.host.updateViewGraph { $0.instantiateIfNeeded() }
+            let recognizer = try #require(fixture.host.gestureRecognizers.first as? AppKitGestureRecognizer)
+            for (n, (type, y)) in [(NSEvent.EventType.leftMouseDown, 153.0), (.leftMouseDragged, 173), (.leftMouseDragged, 193), (.leftMouseUp, 193)].enumerated() {
+                let event = try #require(NSEvent.mouseEvent(
+                    with: type, location: fixture.host.convert(CGPoint(x: 100, y: y), to: nil), modifierFlags: [],
+                    timestamp: 1 + Double(n) / 10, windowNumber: fixture.window.windowNumber, context: nil,
+                    eventNumber: n + 1, clickCount: 1, pressure: 1))
+                Update.perform {
+                    switch type {
+                    case .leftMouseDown: recognizer.mouseDown(with: event)
+                    case .leftMouseUp: recognizer.mouseUp(with: event)
+                    default: recognizer.mouseDragged(with: event)
+                    }
+                }
+                let direct = "\(fixture.host.needsLayout)"
+                if spin { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05)) }
+                fixture.host.layoutSubtreeIfNeeded()
+                print("DIAG \(name) \(content) y=\(y) window=\(event.locationInWindow.y) state=\(recognizer.state.rawValue) needsLayout=\(direct) top=\(fixture.frame(top).height) log=\(log)")
+            }
+        }
+    }
+
+    @Test
+    func diagnose() throws {
+        try trial("plain", spin: false)
+        try trial("spin", spin: true)
+        try Semantics.v6.test { try trial("v6", spin: false) }
+        try Semantics.v6.test { try trial("v6spin", spin: true) }
+    }
+}
+
+@MainActor
+@Suite(.serialized)
 struct VSplitViewTests {
     @Test
     func panesShareTheHeightAndADragMovesIt() throws {
