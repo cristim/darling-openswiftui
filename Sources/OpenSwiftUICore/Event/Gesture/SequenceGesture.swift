@@ -45,7 +45,6 @@ public struct SequenceGesture<First, Second>: PrimitiveGesture, Gesture where Fi
         secondInputs.events = Attribute(SequenceEvents(
             events: inputs.events, phase: outputs1.phase, resetSeed: inputs.resetSeed, seen: [], lastResetSeed: 0
         ))
-        secondInputs.resetSeed = Attribute(SequenceResetSeed(resetSeed: inputs.resetSeed, phase: outputs1.phase))
         // The second gesture can take over a press that began during the first.
         secondInputs.options.insert(.allowsIncompleteEventSequences)
         let outputs2 = Second.makeDebuggableGesture(
