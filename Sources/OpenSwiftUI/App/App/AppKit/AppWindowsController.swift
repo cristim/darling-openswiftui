@@ -34,6 +34,7 @@ final class AppWindowsController {
         let sceneStorageKey: String?
         let closeObserver: any NSObjectProtocol
         let host: any NSView & ViewRendererHost
+        let sceneBridge: SceneBridge
         var focusedSeed = VersionSeed.empty
         var focusedValues = FocusedValues()
     }
@@ -129,9 +130,15 @@ final class AppWindowsController {
             ? SceneStorageStore.key(for: item.id, in: graph.rootSceneList?.items ?? [])
             : nil
         let sceneStorageValues = sceneStorageStore.values(forKey: sceneStorageKey)
+        let sceneBridge = SceneBridge()
         let rootView = item.value.view
             .environment(\.presentedWindowValue, presentedValue)
-            .rootEnvironment(sceneStorageValues: sceneStorageValues, sceneID: item.id)
+            .rootEnvironment(
+                sceneBridge: sceneBridge,
+                sceneStorageValues: sceneStorageValues,
+                scenePhase: .active,
+                sceneID: item.id
+            )
             .frame(maxWidth: maximumFrameLength, maxHeight: maximumFrameLength)
         let hostingController = NSHostingController(rootView: rootView)
         hostingController.sizingOptions = sizingOptions
@@ -144,7 +151,7 @@ final class AppWindowsController {
         hostingController.host.inheritedEnvironment = item.environment
         // Only the root asks: a nested host that did would keep its values from the root.
         hostingController.host.viewGraph.addPreference(FocusedValueList.Key.self)
-        let windowController = WindowController(hostingController, item: item)
+        let windowController = WindowController(hostingController, item: item, sceneBridge: sceneBridge)
         guard let window = windowController.window else {
             preconditionFailure("loadWindow() made no window")
         }
@@ -188,7 +195,8 @@ final class AppWindowsController {
             sceneStorageValues: sceneStorageValues,
             sceneStorageKey: sceneStorageKey,
             closeObserver: closeObserver,
-            host: hostingController.host
+            host: hostingController.host,
+            sceneBridge: sceneBridge
         ))
         windowController.showWindow(nil)
     }
@@ -306,9 +314,10 @@ extension SceneList.Item {
 
 // FIXME
 final class WindowController<Content>: NSWindowController where Content: View {
-    init(_ hostingVC: NSHostingController<Content>, item: SceneList.Item) {
+    init(_ hostingVC: NSHostingController<Content>, item: SceneList.Item, sceneBridge: SceneBridge? = nil) {
         self.hostingVC = hostingVC
         self.item = item
+        self.sceneBridge = sceneBridge
         super.init(window: nil)
     }
 
@@ -331,8 +340,18 @@ final class WindowController<Content>: NSWindowController where Content: View {
 
     let item: SceneList.Item
 
+    let sceneBridge: SceneBridge?
+
     override func loadWindow() {
-        window = NSWindow(contentViewController: hostingVC)
+        let contentWindow = NSWindow(
+            contentRect: .zero,
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        sceneBridge?.window = contentWindow
+        contentWindow.contentViewController = hostingVC
+        window = contentWindow
     }
 
     override func windowDidLoad() {
