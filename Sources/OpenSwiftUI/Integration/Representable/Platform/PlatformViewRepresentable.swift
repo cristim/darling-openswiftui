@@ -294,6 +294,21 @@ struct PlatformViewChild<Content: PlatformViewRepresentable>: StatefulRule {
                     environmentStorage: .eager(env)
                 )
                 let host = ViewGraph.viewRendererHost
+                #if OPENSWIFTUI_DARLING_OBSERVATION
+                platformView = withObservation(standardSlot: .properties) {
+                    Graph.withoutUpdate {
+                        context.values.asCurrent {
+                            PlatformViewHost(
+                                view.makeViewProvider(context: context),
+                                host: host,
+                                environment: env.removingTracker(),
+                                viewPhase: phase,
+                                importer: importer
+                            )
+                        }
+                    }
+                }
+                #else
                 platformView = withObservation {
                     Graph.withoutUpdate {
                         context.values.asCurrent {
@@ -307,11 +322,34 @@ struct PlatformViewChild<Content: PlatformViewRepresentable>: StatefulRule {
                         }
                     }
                 }
+                #endif
             }
             guard changed else {
                 return
             }
             let host = ViewGraph.viewRendererHost
+            #if OPENSWIFTUI_DARLING_OBSERVATION
+            withObservation(standardSlot: .body) {
+                Graph.withoutUpdate {
+                    guard let provider = representedViewProvider else {
+                        return
+                    }
+                    if let host {
+                        Update.ensure {
+                            host.performExternalUpdate {
+                                context.values.asCurrent {
+                                    view.updateViewProvider(provider, context: context)
+                                }
+                            }
+                        }
+                    } else {
+                        context.values.asCurrent {
+                            view.updateViewProvider(provider, context: context)
+                        }
+                    }
+                }
+            }
+            #else
             withObservation {
                 Graph.withoutUpdate {
                     guard let provider = representedViewProvider else {
@@ -332,6 +370,7 @@ struct PlatformViewChild<Content: PlatformViewRepresentable>: StatefulRule {
                     }
                 }
             }
+            #endif
             value = ViewLeafView(
                 content: view,
                 platformView: platformView!,
