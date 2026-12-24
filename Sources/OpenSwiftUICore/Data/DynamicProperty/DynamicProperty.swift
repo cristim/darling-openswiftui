@@ -418,9 +418,15 @@ extension StaticBody: StatefulRule {
     typealias Value = Accessor.Body
 
     func updateValue() {
+        #if OPENSWIFTUI_DARLING_OBSERVATION
+        withObservation(standardSlot: nil) {
+            accessor.updateBody(of: container, changed: true)
+        }
+        #else
         withObservation {
             accessor.updateBody(of: container, changed: true)
         }
+        #endif
     }
     
     static var flags: Flags { ThreadFlags.value }
@@ -486,6 +492,31 @@ extension DynamicBody: StatefulRule {
             resetSeed = phase.resetSeed
         }
         var (container, changed) = $container.changedValue()
+        #if OPENSWIFTUI_DARLING_OBSERVATION
+        withObservation(standardSlot: nil) {
+            withUnsafeMutablePointer(to: &container) { pointer in
+                if #available(OpenSwiftUI_v5_0, *) {
+                    let (linksChanged, propertyAccesses) = _collectStandardObservation {
+                        links.update(container: pointer, phase: phase)
+                    }
+                    _installStandardObservation(
+                        accessList: propertyAccesses,
+                        attribute: attribute,
+                        slot: .properties
+                    )
+                    if linksChanged {
+                        changed = true
+                    }
+                } else if links.update(container: pointer, phase: phase) {
+                    changed = true
+                }
+            }
+            accessor.updateBody(
+                of: container,
+                changed: changed || !hasValue || AnyAttribute.currentWasModified
+            )
+        }
+        #else
         withObservation {
             withUnsafeMutablePointer(to: &container) {
                 if links.update(container: $0, phase: phase) {
@@ -497,6 +528,7 @@ extension DynamicBody: StatefulRule {
                 changed: changed || !hasValue || AnyAttribute.currentWasModified
             )
         }
+        #endif
     }
 
     static var flags: Flags { ThreadFlags.value }
