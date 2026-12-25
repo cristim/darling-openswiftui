@@ -11,6 +11,8 @@ public struct Button<Label>: View where Label: View {
     private let label: Label
     @Environment(\.buttonStyles) private var styles
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.borderedButtonProminence) private var borderedProminence
+    @Environment(\.usesLinkButtonStyle) private var usesLinkStyle
     #if os(macOS)
     @Environment(\.collectsAlertActions) private var collectsAlertActions
     #endif
@@ -44,6 +46,10 @@ public struct Button<Label>: View where Label: View {
     @ViewBuilder private var styledLabel: some View {
         if let style = styles.last {
             styled(style)
+        } else if usesLinkStyle {
+            LinkButtonSurface(label: label, action: action)
+        } else if #available(OpenSwiftUI_v3_0, *), let borderedProminence {
+            BorderedButtonSurface(label: label, role: role, action: action, prominent: borderedProminence)
         } else if role == .destructive {
             label.foregroundColor(.red).onTapGesture(perform: trigger)
         } else {

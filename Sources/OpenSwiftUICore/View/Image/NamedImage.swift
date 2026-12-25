@@ -16,11 +16,36 @@ import CoreGraphics_Private
 package import CoreUI
 import GraphicsServices_Private
 #endif
+#if !OPENSWIFTUI_LINK_COREUI && OPENSWIFTUI_DARLING && os(macOS) && canImport(AppKit)
+import AppKit
+#endif
 #if OPENSWIFTUI_LINK_SFSYMBOLS
 import SFSymbols
 #endif
 
 // MARK: - NamedImage
+
+#if !OPENSWIFTUI_LINK_COREUI
+package protocol NamedImageFallbackProvider {
+    func resolve(
+        provider: Image.NamedImageProvider,
+        pointSize: CGFloat,
+        weight: CGFloat,
+        in context: ImageResolutionContext
+    ) -> Image.Resolved?
+}
+
+private struct NamedImageFallbackProviderKey: EnvironmentKey {
+    static var defaultValue: (any NamedImageFallbackProvider)? { nil }
+}
+
+extension EnvironmentValues {
+    package var namedImageFallbackProvider: (any NamedImageFallbackProvider)? {
+        get { self[NamedImageFallbackProviderKey.self] }
+        set { self[NamedImageFallbackProviderKey.self] = newValue }
+    }
+}
+#endif
 
 package enum NamedImage {
 
@@ -900,6 +925,30 @@ extension Image {
                     return resolveBitmap(key: key, info: info, in: context)
                 }
             }
+            #else
+            #if OPENSWIFTUI_DARLING && os(macOS) && canImport(AppKit)
+            if let resolved = resolveWithAppKit(in: context) {
+                return resolved
+            }
+            #endif
+            if let fallback = context.environment.namedImageFallbackProvider {
+                let traits = context.textStyle?.fontTraits(in: context.environment)
+                    ?? context.environment.effectiveSymbolFont.resolveTraits(in: context.environment)
+                var weight = traits.weight
+                if context.environment.legibilityWeight == .bold {
+                    #if canImport(CoreText)
+                    weight = CGFloat(CTFontGetAccessibilityBoldWeightOfWeight(weight))
+                    #endif
+                }
+                if let resolved = fallback.resolve(
+                    provider: self,
+                    pointSize: traits.pointSize,
+                    weight: weight,
+                    in: context
+                ) {
+                    return resolved
+                }
+            }
             #endif
             return resolveError(in: context.environment)
         }
@@ -1717,6 +1766,42 @@ extension Image {
         #else
         _openSwiftUIUnimplementedFailure()
         #endif
+    }
+}
+#endif
+
+#if !OPENSWIFTUI_LINK_COREUI && OPENSWIFTUI_DARLING && os(macOS) && canImport(AppKit)
+// MARK: - Image.NamedImageProvider + AppKit
+
+extension Image.NamedImageProvider {
+    /// Resolves an image of a bundle without CoreUI: AppKit reads the bundle's compiled asset catalog,
+    /// and `NSBundle.image(forResource:)` finds the image there or among the bundle's image files,
+    /// as named colors are read through `NSColor(named:bundle:)`. Images of the system's symbol sets
+    /// are not looked up this way.
+    fileprivate func resolveWithAppKit(in context: ImageResolutionContext) -> Image.Resolved? {
+        guard case let .bundle(bundle) = location,
+              let nsImage = bundle.image(forResource: NSImage.Name(name)) else {
+            return nil
+        }
+        var rect = CGRect(origin: .zero, size: nsImage.size)
+        guard let cgImage = nsImage.cgImage(forProposedRect: &rect, context: nil, hints: nil) else {
+            return nil
+        }
+        let environment = context.environment
+        // The scale of the representation AppKit chose: its pixels over the image's size in points.
+        let scale = nsImage.size.width > 0 ? CGFloat(cgImage.width) / nsImage.size.width : 1
+        var graphicsImage = GraphicsImage(
+            contents: .cgImage(cgImage),
+            scale: scale,
+            unrotatedPixelSize: cgImage.size,
+            orientation: .up,
+            isTemplate: environment.imageIsTemplate(renderingMode: nsImage.isTemplate ? .template : nil)
+        )
+        graphicsImage.allowedDynamicRange = context.effectiveAllowedDynamicRange(for: graphicsImage)
+        if environment.shouldRedactContent {
+            graphicsImage.redact(in: environment)
+        }
+        return Image.Resolved(image: graphicsImage, decorative: decorative, label: label)
     }
 }
 #endif

@@ -178,6 +178,10 @@ private struct AlertHost<Actions: View>: NSViewRepresentable {
     var buttons: [Alert.Button]
     var actions: Actions?
 
+    static func _modifyBridgedViewInputs(_ inputs: inout _ViewInputs) {
+        inputs.preferences.keys = PreferenceKeys()
+    }
+
     func makeNSView(context: Context) -> AnchorView {
         AnchorView()
     }
@@ -584,6 +588,42 @@ extension View {
             actions: actions,
             message: message
         )
+    }
+}
+
+@available(OpenSwiftUI_v3_0, *)
+extension View {
+    public nonisolated func alert<A: View>(
+        _ titleKey: LocalizedStringKey,
+        isPresented: Binding<Bool>,
+        @ViewBuilder actions: () -> A
+    ) -> some View {
+        alert(Text(titleKey), isPresented: isPresented, actions: actions)
+    }
+
+    @_disfavoredOverload
+    public nonisolated func alert<S: StringProtocol, A: View>(
+        _ title: S,
+        isPresented: Binding<Bool>,
+        @ViewBuilder actions: () -> A
+    ) -> some View {
+        alert(Text(title), isPresented: isPresented, actions: actions)
+    }
+
+    public nonisolated func alert<A: View>(
+        _ title: Text,
+        isPresented: Binding<Bool>,
+        @ViewBuilder actions: () -> A
+    ) -> some View {
+        background {
+            AlertHost(
+                isPresented: isPresented,
+                title: title,
+                message: nil,
+                buttons: [],
+                actions: actions()
+            )
+        }
     }
 }
 #endif
