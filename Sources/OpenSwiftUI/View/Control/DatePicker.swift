@@ -2,6 +2,7 @@
 
 #if os(macOS)
 import AppKit
+#endif
 public import Foundation
 public import OpenSwiftUICore
 
@@ -28,17 +29,24 @@ public nonisolated struct DatePicker<Label: View>: View {
     public typealias Components = DatePickerComponents
 
     @Binding private var selection: Date
-    @Environment(\.labelsVisibility) private var labelsVisibility
     private let components: Components
     private let label: Label
 
     @MainActor
     @preconcurrency
     public var body: some View {
+        #if os(macOS)
         HStack {
-            if labelsVisibility != .hidden { label }
+            if #available(OpenSwiftUI_v6_0, *) {
+                TextFieldLabel(label: label)
+            } else {
+                label
+            }
             AppKitDatePicker(selection: $selection, components: components)
         }
+        #else
+        label
+        #endif
     }
 }
 
@@ -59,6 +67,7 @@ extension DatePicker where Label == Text {
     }
 }
 
+#if os(macOS)
 @available(OpenSwiftUI_v1_0, *)
 private struct AppKitDatePicker: NSViewRepresentable {
     @Binding var selection: Date
@@ -93,6 +102,10 @@ private struct AppKitDatePicker: NSViewRepresentable {
         }
     }
 
+    static func dismantleNSView(_ picker: NSDatePicker, coordinator: Coordinator) {
+        picker.target = nil
+    }
+
     @MainActor
     final class Coordinator: NSObject {
         var selection: Binding<Date>
@@ -102,6 +115,11 @@ private struct AppKitDatePicker: NSViewRepresentable {
         }
 
         @objc func dateChanged(_ picker: NSDatePicker) {
+            // Guard against AppKit delivering actions to a disabled control.
+            guard picker.isEnabled else {
+                picker.dateValue = selection.wrappedValue
+                return
+            }
             selection.wrappedValue = picker.dateValue
             // The binding may have refused or changed the date.
             if picker.dateValue != selection.wrappedValue {

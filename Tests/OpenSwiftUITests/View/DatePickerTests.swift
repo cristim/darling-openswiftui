@@ -89,5 +89,32 @@ struct DatePickerTests {
         #expect(!picker.isEnabled)
         withExtendedLifetime(host) {}
     }
+
+    @Test
+    func externalBindingChangeUpdatesThePicker() throws {
+        let model = Model()
+        let host = NSHostingView(rootView: DatePicker("Start", selection: model.binding))
+        host.frame = CGRect(x: 0, y: 0, width: 400, height: 100)
+        host.layoutSubtreeIfNeeded()
+        let picker = try #require(datePickers(in: host).first)
+        let updated = Date(timeIntervalSinceReferenceDate: 400_000)
+        model.date = updated
+        host.rootView = DatePicker("Start", selection: model.binding)
+        host.layoutSubtreeIfNeeded()
+        #expect(picker.dateValue == updated)
+    }
+
+    @Test
+    func disabledPickerIgnoresSentActions() throws {
+        let model = Model()
+        let initial = model.date
+        let (host, picker) = try show(DatePicker("Start", selection: model.binding).disabled(true))
+        #expect(!picker.isEnabled)
+        picker.dateValue = Date(timeIntervalSinceReferenceDate: 500_000)
+        picker.sendAction(picker.action, to: picker.target)
+        #expect(model.date == initial)
+        #expect(picker.dateValue == initial)
+        withExtendedLifetime(host) {}
+    }
 }
 #endif
