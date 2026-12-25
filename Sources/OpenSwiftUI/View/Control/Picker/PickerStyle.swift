@@ -323,6 +323,7 @@ private struct MenuPicker<Selection: Hashable> {
 extension MenuPicker: View {
     var body: some View {
         let options = children.pickerOptions(of: Selection.self)
+        let hasFooter = children.contains { $0[PickerFooterTraitKey.self] }
         Button {
             isPresented.toggle()
         } label: {
@@ -334,9 +335,9 @@ extension MenuPicker: View {
                 Image(systemName: "chevron.down")
             }
         }
-        .disabled(options.isEmpty)
+        .disabled(options.isEmpty && !hasFooter)
         .overlay(alignment: .topLeading) {
-            if isEnabled && isPresented && !options.isEmpty {
+            if isEnabled && isPresented && (!options.isEmpty || hasFooter) {
                 GeometryReader { anchor in
                     VStack(alignment: .leading, spacing: 2) {
                         ForEach(options) { option in

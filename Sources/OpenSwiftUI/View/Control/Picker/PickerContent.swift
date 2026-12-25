@@ -58,8 +58,100 @@ public struct PickerBuilder<SelectionValue: Hashable> {
     @_alwaysEmitIntoClient
     public static func buildBlock<each Content: PickerContent>(
         _ content: repeat each Content
-    ) -> _TuplePickerContent<SelectionValue, (repeat each Content)> {
+    ) -> _TuplePickerContent<SelectionValue, (repeat each Content)>
+    where repeat (each Content).SelectionValue == SelectionValue {
         _TuplePickerContent((repeat each content))
+    }
+
+    @_alwaysEmitIntoClient
+    public static func buildOptional<Content: PickerContent>(
+        _ content: Content?
+    ) -> _OptionalPickerContent<SelectionValue, Content>
+    where Content.SelectionValue == SelectionValue {
+        _OptionalPickerContent(content)
+    }
+
+    @_alwaysEmitIntoClient
+    public static func buildEither<First: PickerContent, Second: PickerContent>(
+        first content: First
+    ) -> _ConditionalPickerContent<SelectionValue, First, Second>
+    where First.SelectionValue == SelectionValue, Second.SelectionValue == SelectionValue {
+        _ConditionalPickerContent(first: content)
+    }
+
+    @_alwaysEmitIntoClient
+    public static func buildEither<First: PickerContent, Second: PickerContent>(
+        second content: Second
+    ) -> _ConditionalPickerContent<SelectionValue, First, Second>
+    where First.SelectionValue == SelectionValue, Second.SelectionValue == SelectionValue {
+        _ConditionalPickerContent(second: content)
+    }
+
+    @_alwaysEmitIntoClient
+    public static func buildLimitedAvailability<Content: PickerContent>(
+        _ content: Content
+    ) -> Content where Content.SelectionValue == SelectionValue {
+        content
+    }
+}
+
+private struct PickerSlotKey: Hashable {
+    let index: Int
+}
+
+/// An optional picker content produced by `if` without `else`.
+@available(OpenSwiftUI_v6_0, *)
+public struct _OptionalPickerContent<SelectionValue: Hashable, Content: PickerContent>: PickerContent
+where Content.SelectionValue == SelectionValue {
+    public let content: Content?
+
+    @inlinable
+    nonisolated internal init(_ content: Content?) {
+        self.content = content
+    }
+
+    @ViewBuilder
+    public var _identifiedView: some View {
+        if let content {
+            content._identifiedView
+        }
+    }
+}
+
+/// Conditional picker content produced by `if`/`else` or `switch`.
+@available(OpenSwiftUI_v6_0, *)
+public struct _ConditionalPickerContent<
+    SelectionValue: Hashable,
+    First: PickerContent,
+    Second: PickerContent
+>: PickerContent where First.SelectionValue == SelectionValue, Second.SelectionValue == SelectionValue {
+    @usableFromInline
+    enum Storage {
+        case first(First)
+        case second(Second)
+    }
+
+    @usableFromInline
+    let storage: Storage
+
+    @inlinable
+    nonisolated internal init(first: First) {
+        storage = .first(first)
+    }
+
+    @inlinable
+    nonisolated internal init(second: Second) {
+        storage = .second(second)
+    }
+
+    @ViewBuilder
+    public var _identifiedView: some View {
+        switch storage {
+        case let .first(first):
+            first._identifiedView
+        case let .second(second):
+            second._identifiedView
+        }
     }
 }
 
@@ -78,7 +170,9 @@ public struct _TuplePickerContent<SelectionValue: Hashable, T>: PickerContent {
         let views = Mirror(reflecting: value).children.compactMap { child in
             (child.value as? any PickerContent).map { Self.view(of: $0) }
         }
-        return ForEach(views.indices, id: \.self) { views[$0] }
+        return ForEach(views.indices.map(PickerSlotKey.init), id: \.self) { key in
+            views[key.index]
+        }
     }
 
     private static func view<C: PickerContent>(of content: C) -> AnyView {
