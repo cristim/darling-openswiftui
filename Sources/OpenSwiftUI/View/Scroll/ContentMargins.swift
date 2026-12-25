@@ -26,19 +26,25 @@ public struct ContentMarginPlacement: Sendable {
 }
 
 /// The margins set for each placement. Edges without a margin are nil.
+private struct PlacementMargins: Equatable {
+    var insets = OptionalEdgeInsets()
+    var overrides: Edge.Set = []
+}
+
 struct ContentMargins: Equatable {
-    fileprivate var automatic = OptionalEdgeInsets()
-    fileprivate var scrollContent = OptionalEdgeInsets()
-    fileprivate var scrollIndicators = OptionalEdgeInsets()
+    fileprivate var automatic = PlacementMargins()
+    fileprivate var scrollContent = PlacementMargins()
+    fileprivate var scrollIndicators = PlacementMargins()
 
     fileprivate mutating func set(_ insets: OptionalEdgeInsets, edges: Edge.Set, for placement: ContentMarginPlacement) {
-        let margins: WritableKeyPath<ContentMargins, OptionalEdgeInsets> = switch placement.role {
+        let margins: WritableKeyPath<ContentMargins, PlacementMargins> = switch placement.role {
         case .automatic: \.automatic
         case .scrollContent: \.scrollContent
         case .scrollIndicators: \.scrollIndicators
         }
         for edge in Edge.allCases where edges.contains(Edge.Set(edge)) {
-            self[keyPath: margins][edge] = insets[edge]
+            self[keyPath: margins].insets[edge] = insets[edge]
+            self[keyPath: margins].overrides.insert(Edge.Set(edge))
         }
     }
 
@@ -50,9 +56,14 @@ struct ContentMargins: Equatable {
         resolve(scrollIndicators, layoutDirection: layoutDirection)
     }
 
-    /// A margin for the specific placement wins over an automatic one.
-    private func resolve(_ specific: OptionalEdgeInsets, layoutDirection: LayoutDirection) -> NSEdgeInsets {
-        func margin(_ edge: Edge) -> CGFloat { specific[edge] ?? automatic[edge] ?? 0 }
+    /// A margin for the specific placement wins over an automatic one, including an explicit `nil`.
+    private func resolve(_ specific: PlacementMargins, layoutDirection: LayoutDirection) -> NSEdgeInsets {
+        func margin(_ edge: Edge) -> CGFloat {
+            if specific.overrides.contains(Edge.Set(edge)) {
+                return specific.insets[edge] ?? 0
+            }
+            return automatic.insets[edge] ?? 0
+        }
         let isRightToLeft = layoutDirection == .rightToLeft
         return NSEdgeInsets(
             top: margin(.top),

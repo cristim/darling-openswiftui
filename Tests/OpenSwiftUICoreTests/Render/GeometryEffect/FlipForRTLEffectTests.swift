@@ -1,6 +1,6 @@
 // Copyright (C) 2026 Lubos Dolezel
 
-import Foundation
+import OpenCoreGraphicsShims
 @testable import OpenSwiftUICore
 import Testing
 

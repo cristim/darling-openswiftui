@@ -1,6 +1,6 @@
 // Copyright (C) 2026 Lubos Dolezel
 
-import Foundation
+public import OpenCoreGraphicsShims
 
 /// Mirrors a view horizontally when the layout direction is right-to-left.
 @available(OpenSwiftUI_v1_0, *)
