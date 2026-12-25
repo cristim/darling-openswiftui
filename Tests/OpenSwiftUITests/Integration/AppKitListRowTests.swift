@@ -78,6 +78,7 @@ private func hairlines(in layer: CALayer) -> Int {
 /// Shows `content` in a 200 by 200 window and returns the probes' frames from the top left corner.
 @MainActor
 private func probeFrames<Content: View>(_ content: Content) -> [Int: CGRect] {
+    _ = NSApplication.shared
     let frame = CGRect(x: 0, y: 0, width: 200, height: 200)
     let host = NSHostingView(rootView: content.frame(width: 200, height: 200))
     host.frame = frame
@@ -192,6 +193,7 @@ struct AppKitListRowTests {
             }
             .frame(width: 200, height: 200)
         }
+        _ = NSApplication.shared
         let frame = CGRect(x: 0, y: 0, width: 200, height: 200)
         let host = NSHostingView(rootView: content(1, .hidden, nil))
         host.sizingOptions = []

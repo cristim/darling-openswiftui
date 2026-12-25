@@ -53,6 +53,7 @@ extension View {
 
 // MARK: - listRowSeparator
 
+@available(OpenSwiftUI_v4_0, *)
 struct ListRowSeparatorTraitKey: _ViewTraitKey {
     struct Value: Equatable {
         var top: Visibility = .automatic
@@ -87,7 +88,8 @@ struct ListRowSeparatorLayout: Layout {
     var edges: [VerticalEdge]
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        subviews[0].sizeThatFits(proposal)
+        guard let row = subviews.first else { return .zero }
+        return row.sizeThatFits(proposal)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
