@@ -193,6 +193,10 @@ private struct FocusResponder: NSViewRepresentable {
     var exitAction: (() -> Void)?
     var focusEffectDisabled: Bool
 
+    static func _modifyBridgedViewInputs(_ inputs: inout _ViewInputs) {
+        inputs.preferences.keys = PreferenceKeys()
+    }
+
     func makeNSView(context: Context) -> ResponderView {
         ResponderView()
     }
