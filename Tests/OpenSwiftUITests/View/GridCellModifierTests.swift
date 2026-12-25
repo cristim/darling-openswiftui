@@ -54,6 +54,8 @@ struct GridCellModifierTests {
         for columns in [0, -1] {
             #expect(frame(in: grid(cell.gridCellColumns(columns))) == CGRect(x: 40, y: 60, width: 20, height: 10))
         }
+        let clamped = ModifiedContent(content: cell, modifier: _GridCellSizeModifier(columns: 0))
+        #expect(frame(in: grid(clamped)) == CGRect(x: 40, y: 60, width: 20, height: 10))
     }
 
     @Test
@@ -66,6 +68,14 @@ struct GridCellModifierTests {
     }
 
     @Test
+    func unsizedVerticalAxisDoesNotGrowTheRow() {
+        let cell = Probe(view: probe).frame(width: 20).frame(minHeight: 10, idealHeight: 10, maxHeight: .infinity)
+        #expect(frame(in: grid(cell)).height == 140)
+        #expect(frame(in: grid(cell.gridCellUnsizedAxes(.vertical))).height == 10)
+        #expect(frame(in: grid(cell.gridCellUnsizedAxes([.horizontal, .vertical]))).height == 10)
+    }
+
+    @Test
     func aCellSpansColumns() {
         let content = Grid(horizontalSpacing: 0, verticalSpacing: 0) {
             GridRow {
@@ -75,6 +85,20 @@ struct GridCellModifierTests {
             GridRow { Probe(view: probe).frame(maxWidth: .infinity).frame(height: 10).gridCellColumns(2) }
         }
         #expect(frame(in: content.fixedSize()) == CGRect(x: 0, y: 60, width: 150, height: 10))
+
+        let direct = Grid(horizontalSpacing: 0, verticalSpacing: 0) {
+            GridRow {
+                Color.red.frame(width: 100, height: 60)
+                Color.red.frame(width: 50, height: 60)
+            }
+            GridRow {
+                ModifiedContent(
+                    content: Probe(view: probe).frame(maxWidth: .infinity).frame(height: 10),
+                    modifier: _GridCellSizeModifier(columns: 2)
+                )
+            }
+        }
+        #expect(frame(in: direct.fixedSize()) == CGRect(x: 0, y: 60, width: 150, height: 10))
     }
 }
 #endif
