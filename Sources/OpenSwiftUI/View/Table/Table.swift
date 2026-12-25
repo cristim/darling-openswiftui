@@ -254,19 +254,19 @@ private struct TableRowHover: ViewModifier {
     @State private var pointer = Pointer()
 
     func body(content: Content) -> some View {
-        // Only `onHover`, which has the same availability, can set an action.
-        if #available(OpenSwiftUI_v5_0, *), let action {
+        // Keep a single view structure so toggling `onHover` does not reset row state.
+        if #available(OpenSwiftUI_v5_0, *) {
             content.onContinuousHover { phase in
                 let isInside = phase != .ended
                 guard isInside != pointer.isInside else { return }
                 pointer.isInside = isInside
-                action(isInside)
+                action?(isInside)
             }
             // AppKit does not report an exit for a view that is taken away.
             .onDisappear {
                 guard pointer.isInside else { return }
                 pointer.isInside = false
-                action(false)
+                action?(false)
             }
         } else {
             content

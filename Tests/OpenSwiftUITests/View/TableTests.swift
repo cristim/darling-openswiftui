@@ -156,22 +156,22 @@ struct TableTests {
                     .filter { String(describing: type(of: $0)) == "HoverView" }
                     .sorted { $0.convert($0.bounds, to: nil).midY > $1.convert($1.bounds, to: nil).midY }
                 try #require(trackers.count == 2)
-                func event(_ type: NSEvent.EventType) throws -> NSEvent {
+                func event(_ type: NSEvent.EventType, in tracker: NSView) throws -> NSEvent {
                     try #require(NSEvent.enterExitEvent(
-                        with: type, location: trackers[1].convert(CGPoint(x: 5, y: 5), to: nil), modifierFlags: [],
+                        with: type, location: tracker.convert(CGPoint(x: 5, y: 5), to: nil), modifierFlags: [],
                         timestamp: 1, windowNumber: window.windowNumber, context: nil, eventNumber: 1,
                         trackingNumber: 0, userData: nil
                     ))
                 }
 
-                trackers[1].mouseEntered(with: try event(.mouseEntered))
-                trackers[1].mouseEntered(with: try event(.mouseEntered))
+                trackers[1].mouseEntered(with: try event(.mouseEntered, in: trackers[1]))
+                trackers[1].mouseEntered(with: try event(.mouseEntered, in: trackers[1]))
                 #expect(calls == ["2 true"])
-                trackers[1].mouseExited(with: try event(.mouseExited))
+                trackers[1].mouseExited(with: try event(.mouseExited, in: trackers[1]))
                 #expect(calls == ["2 true", "2 false"])
 
                 calls = []
-                trackers[0].mouseEntered(with: try event(.mouseEntered))
+                trackers[0].mouseEntered(with: try event(.mouseEntered, in: trackers[0]))
                 #expect(calls == ["1 true", "outer 1 true"])
             }
         }
