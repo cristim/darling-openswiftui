@@ -276,18 +276,6 @@ extension Rule {
         try _withObservation(attribute: attribute, do: work)
     }
 
-    /// Runs a closure of the app, which on Darling may read models of the standard Observation module.
-    package func withClientObservation<T>(do work: () -> T) -> T {
-        #if OPENSWIFTUI_DARLING_OBSERVATION
-        if #available(OpenSwiftUI_v5_0, *) {
-            return withStandardObservation {
-                withObservation(do: work)
-            }
-        }
-        #endif
-        return withObservation(do: work)
-    }
-
     #if OPENSWIFTUI_DARLING_OBSERVATION
     @inline(__always)
     package func withObservation<T, E: Error>(standardSlot: StandardObservationSlot?, do work: () throws(E) -> T) throws(E) -> T {
