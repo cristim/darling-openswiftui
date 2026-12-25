@@ -26,9 +26,9 @@ private final class Harness {
     }
 
     /// AppKit asks for the elements again on every query, so each read makes new ones.
-    var elements: [NSAccessibilityElement] {
+    var elements: [AccessibilityViewElement] {
         host.layoutSubtreeIfNeeded()
-        return (host.accessibilityChildren() ?? []).compactMap { $0 as? NSAccessibilityElement }
+        return (host.accessibilityChildren() ?? []).compactMap { $0 as? AccessibilityViewElement }
     }
 
     func close() { window.close() }
@@ -58,9 +58,9 @@ private final class FocusAnnouncements {
     func restore() { postAccessibilityFocusNotification = post }
 }
 
-private let press = #selector(NSAccessibilityElement.accessibilityPerformPress)
-private let menu = #selector(NSAccessibilityElement.accessibilityPerformShowMenu)
-private let increment = #selector(NSAccessibilityElement.accessibilityPerformIncrement)
+private let press = Selector("accessibilityPerformPress")
+private let menu = Selector("accessibilityPerformShowMenu")
+private let increment = Selector("accessibilityPerformIncrement")
 
 @MainActor
 @Suite(.serialized, .tags(.aigc))

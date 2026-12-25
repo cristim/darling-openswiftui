@@ -42,6 +42,13 @@ final class AccessibilityViewElement: NSAccessibilityElement {
         if focused {
             nonisolated(unsafe) let requests = focusRequests
             MainActor.assumeIsolated { moveAccessibilityFocus(to: requests) }
+        } else {
+            nonisolated(unsafe) let requests = focusRequests
+            MainActor.assumeIsolated {
+                accessibilityFocusedRequests.removeAll { existing in
+                    requests.contains(where: existing.hasSameTarget(as:))
+                }
+            }
         }
         for request in focusRequests {
             request.update(focused)
@@ -148,12 +155,9 @@ private func moveAccessibilityFocus(to requests: [FocusRequest]) {
 func announceAccessibilityFocus(_ request: FocusRequest) {
     // The view graph is still updating here, and finding the element reads it.
     DispatchQueue.main.async {
-        guard request.matches() else { return }
-        let element = focusedElement(for: request)
-        moveAccessibilityFocus(to: element?.focusRequests.filter { $0.matches() } ?? [request])
-        if let element {
-            postAccessibilityFocusNotification(element)
-        }
+        guard request.matches(), let element = focusedElement(for: request) else { return }
+        moveAccessibilityFocus(to: element.focusRequests.filter { $0.matches() })
+        postAccessibilityFocusNotification(element)
     }
 }
 
@@ -163,6 +167,7 @@ func releaseAccessibilityFocus(_ request: FocusRequest) {
     DispatchQueue.main.async {
         // The update does nothing unless the state still names the view.
         if focusedElement(for: request) == nil {
+            accessibilityFocusedRequests.removeAll { $0.hasSameTarget(as: request) }
             request.update(false)
         }
     }
@@ -171,6 +176,7 @@ func releaseAccessibilityFocus(_ request: FocusRequest) {
 @MainActor
 private func focusedElement(for request: FocusRequest) -> AccessibilityViewElement? {
     NSApplication.shared.windows.lazy
+        .filter(\.isVisible)
         .compactMap { $0.contentView.flatMap { focusedElement(in: $0, for: request) } }
         .first
 }
