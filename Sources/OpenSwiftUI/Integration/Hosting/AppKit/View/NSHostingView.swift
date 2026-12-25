@@ -308,6 +308,8 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
 
     package var nextTimerTime: Time?
 
+    private var isFrameUpdatePending = false
+
     private var isPerformingLayout: Bool {
         if renderingPhase == .rendering {
             return true
@@ -429,6 +431,10 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
     // The part of initialization that follows the superclass's; the caller has begun an update, which ends here.
     private func finishInitialization() {
         initializeViewGraph()
+        // Connect before the first render: a later change rebuilds the graph.
+        if let bridge = RepresentableContextValues.current?.preferenceBridge {
+            viewGraph.preferenceBridge = bridge
+        }
         // TODO
         clipsToBounds = false
         // TODO
@@ -505,6 +511,8 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
 
     private var isUpdatingConstraints = false
 
+    private var isSettingFrameSize = false
+
     private var isCreatingEnvironment = false
 
     private static var _presentationTime: Double {
@@ -557,6 +565,8 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
         let oldSize = frame.size
         super.setFrameSize(newSize)
         if oldSize != newSize {
+            isSettingFrameSize = true
+            defer { isSettingFrameSize = false }
             invalidateProperties([.size, .containerSize], mayDeferUpdate: false)
         }
     }
@@ -714,12 +724,19 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
         // TODO
         Update.locked {
             cancelAsyncRendering()
+            // render(targetTimestamp:) does not move the clock itself, and
+            // animations only progress as it does.
+            advanceTime(with: Time(seconds: CACurrentMediaTime()))
         }
         // TODO
+        var didRunDeferredRender = false
         NSAnimationContext.runAnimationGroup { context in
             context.allowsImplicitAnimation = false
             var iteration = 0
             repeat {
+                if iteration > 0 {
+                    didRunDeferredRender = true
+                }
                 needsDeferredUpdate = false
                 isUpdating = true
                 render(targetTimestamp: nil)
@@ -734,6 +751,9 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
                 }
                 iteration += 1
             } while needsDeferredUpdate && iteration < 8
+        }
+        if didRunDeferredRender && !isSettingFrameSize && sizingOptions.contains(.intrinsicContentSize) {
+            invalidateIntrinsicContentSize()
         }
     }
 
@@ -1114,6 +1134,9 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
         } else {
             needsUpdateConstraints = true
             needsLayout = true
+            if !isSettingFrameSize && sizingOptions.contains(.intrinsicContentSize) {
+                invalidateIntrinsicContentSize()
+            }
         }
     }
 
@@ -1364,9 +1387,14 @@ extension NSHostingView: ViewRendererHost {
                 setUpdateTimer(delay: adjustedDelay)
             } else if adjustedDelay == 0 || !isUpdating {
                 setNeedsUpdate()
-            } else {
-                onNextMainRunLoop { [weak self] in
+            } else if !isFrameUpdatePending {
+                // Asked for while rendering, as an animation does for its next
+                // frame: wait for that frame instead of rendering again on the
+                // very next turn of the run loop.
+                isFrameUpdatePending = true
+                _ = withDelay(max(adjustedDelay, 1.0 / 60.0)) { [weak self] in
                     guard let self else { return }
+                    isFrameUpdatePending = false
                     setNeedsUpdate()
                 }
             }

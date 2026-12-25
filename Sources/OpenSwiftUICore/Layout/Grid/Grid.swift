@@ -109,16 +109,22 @@ struct GridColumnAlignment: LayoutValueKey {
 }
 
 /// Sets the horizontal alignment of the grid column that the modified cell is in.
+///
+/// Apps built for macOS create this value themselves from an inlined
+/// `gridColumnAlignment(_:)`, so its stored properties are those of SwiftUI's public module interface.
 @available(OpenSwiftUI_v4_0, *)
+@frozen
 public struct _GridAlignmentModifier: ViewModifier {
-    var guide: HorizontalAlignment
+    @usableFromInline
+    internal var alignment: AlignmentKey
 
-    package init(guide: HorizontalAlignment) {
-        self.guide = guide
+    @inlinable
+    internal init(alignment: AlignmentKey) {
+        self.alignment = alignment
     }
 
     nonisolated public func body(content: Content) -> some View {
-        content.layoutValue(key: GridColumnAlignment.self, value: guide)
+        content.layoutValue(key: GridColumnAlignment.self, value: HorizontalAlignment(alignment.id))
     }
 }
 
@@ -143,7 +149,8 @@ extension View {
     }
 
     /// Overrides the horizontal alignment of the cell's column.
+    @inlinable
     nonisolated public func gridColumnAlignment(_ guide: HorizontalAlignment) -> some View {
-        layoutValue(key: GridColumnAlignment.self, value: guide)
+        modifier(_GridAlignmentModifier(alignment: guide.key))
     }
 }
