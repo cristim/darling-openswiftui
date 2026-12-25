@@ -17,6 +17,7 @@ private final class Harness {
         let frame = CGRect(x: 0, y: 0, width: 200, height: 100)
         window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
+        window.orderBack(nil)
         let host = NSHostingView(rootView: content)
         host.sizingOptions = []
         host.frame = frame
