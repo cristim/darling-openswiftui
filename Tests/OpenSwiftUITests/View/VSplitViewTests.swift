@@ -193,20 +193,20 @@ struct VSplitViewTests {
     @Test
     func aDragAtTheSameLocationAfterAnInterruptedOneStartsFresh() throws {
         let top = NSView(), bottom = NSView()
-        let fixture = Fixture(VSplitView {
-            Pane(view: top).frame(minHeight: 200)
-            Pane(view: bottom)
-        })
+        let fixture = Fixture(VSplitView { Pane(view: top); Pane(view: bottom) })
         defer { fixture.window.close() }
-        // Clamped so the divider stays at 203.
-        try fixture.drag(from: 203, by: 40, interrupted: true)
-        #expect(fixture.frame(top).height == 200)
-        // A click at the exact same location must keep no weights.
-        try fixture.drag(from: 203, by: 0)
-        fixture.window.setContentSize(CGSize(width: 200, height: 607))
+        // Drag 1 from y=153: 150/150 -> 190/110, interrupted without mouseUp.
+        try fixture.drag(from: 153, by: 40, interrupted: true)
+        #expect(fixture.frame(top).height == 190)
+        // Resize to 247 (240 for panes): 190:110 scales to exact 152/88, so divider spans 152...159.
+        fixture.window.setContentSize(CGSize(width: 200, height: 247))
         fixture.settle()
-        #expect(fixture.frame(top).height == 300)
-        #expect(fixture.frame(bottom).height == 300)
+        #expect(fixture.frame(top).height == 152)
+        #expect(fixture.frame(bottom).height == 88)
+        // Drag 2 at the exact same startLocation (y=153) must use fresh 152/88, not stale 150/150.
+        try fixture.drag(from: 153, by: 20)
+        #expect(fixture.frame(top).height == 172)
+        #expect(fixture.frame(bottom).height == 68)
     }
 
     @Test

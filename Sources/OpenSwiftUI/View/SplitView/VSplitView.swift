@@ -39,7 +39,7 @@ private struct SplitPanes: View {
     /// The heights of the last drag, by pane. Panes keep these proportions when the space changes.
     @State private var weights: [PaneKey: CGFloat] = [:]
     @State private var tracker = SplitTracker()
-    @GestureState private var isDragging = false
+    @GestureState private var drag: SplitDrag?
     let children: _VariadicView.Children
 
     nonisolated init(children: _VariadicView.Children) {
@@ -71,31 +71,28 @@ private struct SplitPanes: View {
     // The divider moves under the pointer, so the distance is measured in global coordinates.
     private func drag(below index: Int, keys: [PaneKey]) -> some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .global)
-            .updating($isDragging) { _, active, _ in
-                if !active {
-                    tracker.drag = SplitDrag(panes: tracker.panes, keys: keys)
-                    active = true
+            .updating($drag) { value, state, _ in
+                if state == nil {
+                    state = SplitDrag(panes: tracker.panes, keys: keys)
+                }
+                if value.translation.height != 0 {
+                    state?.moved = true
                 }
             }
             .onChanged { value in
                 // A click keeps the weights; a drag back to its start must still restore the heights.
-                if value.translation.height != 0 {
-                    tracker.drag?.moved = true
-                }
-                guard let drag = tracker.drag, drag.moved, drag.keys == keys,
-                      drag.panes.count == keys.count
+                guard let drag, drag.moved || value.translation.height != 0,
+                      drag.keys == keys, drag.panes.count == keys.count
                 else { return }
                 let heights = drag.panes.movingDivider(below: index, by: value.translation.height)
                 weights = Dictionary(zip(keys, heights), uniquingKeysWith: { first, _ in first })
             }
-            .onEnded { _ in tracker.drag = nil }
     }
 }
 
 /// What the layout tells the drag gesture. Nothing is drawn from it.
 private final class SplitTracker {
     var panes: [SplitPane] = []
-    var drag: SplitDrag?
 }
 
 /// The panes as they were when a drag started.
