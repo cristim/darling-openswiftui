@@ -93,27 +93,106 @@ extension ObservationRegistrar {
 // MARK: - Observation Utilities
 
 @inline(__always)
-package func _withObservation<T>(
-    do work: () throws -> T
-) rethrows -> (value: T, accessList: ObservationTracking._AccessList?) {
+package func _withObservation<T, E: Error>(
+    do work: () throws(E) -> T
+) throws(E) -> (value: T, accessList: ObservationTracking._AccessList?) {
+    #if OPENSWIFTUI_DARLING_OBSERVATION
+    let (value, accessList, _) = try _withObservationTracking(do: work)
+    return (value, accessList)
+    #else
     var accessList: ObservationTracking._AccessList?
-    let result = try withUnsafeMutablePointer(to: &accessList) { ptr in
+    let result: Result<T, E> = withUnsafeMutablePointer(to: &accessList) { ptr in
         let previous = _ThreadLocal.value
         _ThreadLocal.value = UnsafeMutableRawPointer(ptr)
         defer { _ThreadLocal.value = previous }
-        return try work()
+        do {
+            return .success(try work())
+        } catch {
+            return .failure(error as! E)
+        }
+    }
+    let value: T
+    switch result {
+    case let .success(v):
+        value = v
+    case let .failure(error):
+        throw error
     }
     if let accessList {
         ObservationRegistrar.latestAccessLists.append(accessList)
     }
-    return (result, accessList)
+    return (value, accessList)
+    #endif
+}
+
+#if OPENSWIFTUI_DARLING_OBSERVATION
+@inline(__always)
+package func _withObservationTracking<T, E: Error>(
+    do work: () throws(E) -> T
+) throws(E) -> (value: T, accessList: ObservationTracking._AccessList?, standardAccessList: StandardObservationAccessList?) {
+    var accessList: ObservationTracking._AccessList?
+    var standardAccessList: StandardObservationAccessList?
+    let result: Result<T, E> = withUnsafeMutablePointer(to: &accessList) { ptr in
+        let previous = _ThreadLocal.value
+        _ThreadLocal.value = UnsafeMutableRawPointer(ptr)
+        defer { _ThreadLocal.value = previous }
+        do {
+            if #available(OpenSwiftUI_v5_0, *) {
+                let collected = try _collectStandardObservation(work)
+                standardAccessList = collected.accessList
+                return .success(collected.value)
+            }
+            return .success(try work())
+        } catch {
+            return .failure(error as! E)
+        }
+    }
+    let value: T
+    switch result {
+    case let .success(v):
+        value = v
+    case let .failure(error):
+        throw error
+    }
+    if let accessList {
+        ObservationRegistrar.latestAccessLists.append(accessList)
+    }
+    return (value, accessList, standardAccessList)
 }
 
 @inline(__always)
-package func _withObservation<V, T>(
+package func _withObservation<V, T, E: Error>(
     attribute: Attribute<V>,
-    do work: () throws -> T
-) rethrows -> T {
+    standardSlot: StandardObservationSlot?,
+    do work: () throws(E) -> T
+) throws(E) -> T {
+    let previousAccessLists = ObservationRegistrar.latestAccessLists
+    ObservationRegistrar.latestAccessLists = []
+    defer { ObservationRegistrar.latestAccessLists = previousAccessLists }
+
+    let (result, _, standardAccessList) = try _withObservationTracking(do: work)
+    for accessList in ObservationRegistrar.latestAccessLists {
+        installObservationSlow(accessList: accessList, attribute: attribute)
+    }
+    if let standardSlot {
+        _installStandardObservation(
+            accessList: standardAccessList,
+            attribute: attribute,
+            slot: standardSlot
+        )
+    }
+    return result
+}
+#endif
+
+@inline(__always)
+package func _withObservation<V, T, E: Error>(
+    attribute: Attribute<V>,
+    do work: () throws(E) -> T
+) throws(E) -> T {
+    #if OPENSWIFTUI_DARLING_OBSERVATION
+    try _withObservation(attribute: attribute, standardSlot: .all, do: work)
+    #else
     let previousAccessLists = ObservationRegistrar.latestAccessLists
     ObservationRegistrar.latestAccessLists = []
     defer { ObservationRegistrar.latestAccessLists = previousAccessLists }
@@ -123,6 +202,7 @@ package func _withObservation<V, T>(
         installObservationSlow(accessList: accessList, attribute: attribute)
     }
     return result
+    #endif
 }
 
 @inline(__always)
@@ -143,7 +223,7 @@ private func installObservationSlow<T>(
     guard let subgraph = attribute.identifier.subgraph2 else {
         return
     }
-    let weakViewGraph = WeakUncheckedSendable(ViewGraph.current)
+    let weakGraphHost = WeakUncheckedSendable(GraphHost.currentHost)
     let weakAttribute = AnyWeakAttribute(attribute.identifier)
 
     var newAccessList = accessList
@@ -172,12 +252,12 @@ private func installObservationSlow<T>(
             guard subgraph.isValid else { return }
             Update.ensure {
                 guard let attribute = weakAttribute.attribute,
-                      let viewGraph = weakViewGraph.value else {
+                      let graphHost = weakGraphHost.value else {
                     mutation.cancel()
                     return
                 }
                 // TODO: transaction result
-                let _ = viewGraph.asyncTransaction(
+                let _ = graphHost.asyncTransaction(
                     Transaction.current,
                     mutation: mutation,
                     style: isMainThreadOrMainQueue() ? .immediate : .deferred,
@@ -192,9 +272,16 @@ private func installObservationSlow<T>(
 
 extension Rule {
     @inline(__always)
-    package func withObservation<T>(do work: () throws -> T) rethrows -> T {
+    package func withObservation<T, E: Error>(do work: () throws(E) -> T) throws(E) -> T {
         try _withObservation(attribute: attribute, do: work)
     }
+
+    #if OPENSWIFTUI_DARLING_OBSERVATION
+    @inline(__always)
+    package func withObservation<T, E: Error>(standardSlot: StandardObservationSlot?, do work: () throws(E) -> T) throws(E) -> T {
+        try _withObservation(attribute: attribute, standardSlot: standardSlot, do: work)
+    }
+    #endif
 
     package var observationInstaller: (ObservationTracking._AccessList) -> Void {
         { [attribute] accessList in
@@ -212,9 +299,16 @@ extension Rule {
 
 extension StatefulRule {
     @inline(__always)
-    package func withObservation<T>(do work: () throws -> T) rethrows -> T {
+    package func withObservation<T, E: Error>(do work: () throws(E) -> T) throws(E) -> T {
         try _withObservation(attribute: attribute, do: work)
     }
+
+    #if OPENSWIFTUI_DARLING_OBSERVATION
+    @inline(__always)
+    package func withObservation<T, E: Error>(standardSlot: StandardObservationSlot?, do work: () throws(E) -> T) throws(E) -> T {
+        try _withObservation(attribute: attribute, standardSlot: standardSlot, do: work)
+    }
+    #endif
 
     package var observationInstaller: (ObservationTracking._AccessList) -> Void {
         { [attribute] accessList in

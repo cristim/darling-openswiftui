@@ -46,6 +46,52 @@ extension View {
         }
     }
 
+    private func alertHost<A: View, M: View>(
+        title: Text,
+        isPresented: Binding<Bool>,
+        actions: () -> A,
+        message: () -> M
+    ) -> some View {
+        let shown = isPresented.wrappedValue
+        return background {
+            AlertHost(
+                isPresented: isPresented,
+                title: shown ? title : nil,
+                message: shown ? message() as? Text : nil,
+                buttons: [],
+                actions: shown ? actions() : nil
+            )
+        }
+    }
+
+    public nonisolated func alert<A: View, M: View>(
+        _ titleKey: LocalizedStringKey,
+        isPresented: Binding<Bool>,
+        @ViewBuilder actions: () -> A,
+        @ViewBuilder message: () -> M
+    ) -> some View {
+        alertHost(title: Text(titleKey), isPresented: isPresented, actions: actions, message: message)
+    }
+
+    @_disfavoredOverload
+    public nonisolated func alert<S: StringProtocol, A: View, M: View>(
+        _ title: S,
+        isPresented: Binding<Bool>,
+        @ViewBuilder actions: () -> A,
+        @ViewBuilder message: () -> M
+    ) -> some View {
+        alertHost(title: Text(title), isPresented: isPresented, actions: actions, message: message)
+    }
+
+    public nonisolated func alert<A: View, M: View>(
+        _ title: Text,
+        isPresented: Binding<Bool>,
+        @ViewBuilder actions: () -> A,
+        @ViewBuilder message: () -> M
+    ) -> some View {
+        alertHost(title: title, isPresented: isPresented, actions: actions, message: message)
+    }
+
     public nonisolated func alert<S: StringProtocol, A: View, M: View, T>(
         _ title: S,
         isPresented: Binding<Bool>,
@@ -131,6 +177,10 @@ private struct AlertHost<Actions: View>: NSViewRepresentable {
     var message: Text?
     var buttons: [Alert.Button]
     var actions: Actions?
+
+    static func _modifyBridgedViewInputs(_ inputs: inout _ViewInputs) {
+        inputs.preferences.keys = PreferenceKeys()
+    }
 
     func makeNSView(context: Context) -> AnchorView {
         AnchorView()
@@ -265,4 +315,315 @@ private struct AlertHost<Actions: View>: NSViewRepresentable {
 
 // AppKit assigns successive modal response codes beginning at its first alert button return.
 private let firstAlertButtonReturnValue = 1000
+
+@available(OpenSwiftUI_v3_0, *)
+extension View {
+    private func confirmationDialogHost<A: View>(
+        title: Text,
+        isPresented: Binding<Bool>,
+        titleVisibility: Visibility,
+        @ViewBuilder actions: () -> A
+    ) -> some View {
+        let resolvedTitle = titleVisibility == .hidden ? Text(verbatim: "") : title
+        return background {
+            AlertHost(
+                isPresented: isPresented,
+                title: resolvedTitle,
+                message: nil,
+                buttons: [],
+                actions: actions()
+            )
+        }
+    }
+
+    private func confirmationDialogHost<A: View, M: View>(
+        title: Text,
+        isPresented: Binding<Bool>,
+        titleVisibility: Visibility,
+        @ViewBuilder actions: () -> A,
+        @ViewBuilder message: () -> M
+    ) -> some View {
+        let resolvedTitle = titleVisibility == .hidden ? Text(verbatim: "") : title
+        return background {
+            AlertHost(
+                isPresented: isPresented,
+                title: resolvedTitle,
+                message: message() as? Text,
+                buttons: [],
+                actions: actions()
+            )
+        }
+    }
+
+    private func confirmationDialogHost<A: View, T>(
+        title: Text,
+        isPresented: Binding<Bool>,
+        titleVisibility: Visibility,
+        presenting data: T?,
+        actions: (T) -> A
+    ) -> some View {
+        let resolvedTitle = titleVisibility == .hidden ? Text(verbatim: "") : title
+        return background {
+            AlertHost(
+                isPresented: isPresented,
+                title: data.map { _ in resolvedTitle },
+                message: nil,
+                buttons: [],
+                actions: data.map { actions($0) }
+            )
+        }
+    }
+
+    private func confirmationDialogHost<A: View, M: View, T>(
+        title: Text,
+        isPresented: Binding<Bool>,
+        titleVisibility: Visibility,
+        presenting data: T?,
+        actions: (T) -> A,
+        message: (T) -> M
+    ) -> some View {
+        let resolvedTitle = titleVisibility == .hidden ? Text(verbatim: "") : title
+        return background {
+            AlertHost(
+                isPresented: isPresented,
+                title: data.map { _ in resolvedTitle },
+                message: data.flatMap { message($0) as? Text },
+                buttons: [],
+                actions: data.map { actions($0) }
+            )
+        }
+    }
+
+    public nonisolated func confirmationDialog<A: View>(
+        _ titleKey: LocalizedStringKey,
+        isPresented: Binding<Bool>,
+        titleVisibility: Visibility = .automatic,
+        @ViewBuilder actions: () -> A
+    ) -> some View {
+        confirmationDialogHost(
+            title: Text(titleKey),
+            isPresented: isPresented,
+            titleVisibility: titleVisibility,
+            actions: actions
+        )
+    }
+
+    @_disfavoredOverload
+    public nonisolated func confirmationDialog<S: StringProtocol, A: View>(
+        _ title: S,
+        isPresented: Binding<Bool>,
+        titleVisibility: Visibility = .automatic,
+        @ViewBuilder actions: () -> A
+    ) -> some View {
+        confirmationDialogHost(
+            title: Text(title),
+            isPresented: isPresented,
+            titleVisibility: titleVisibility,
+            actions: actions
+        )
+    }
+
+    public nonisolated func confirmationDialog<A: View>(
+        _ title: Text,
+        isPresented: Binding<Bool>,
+        titleVisibility: Visibility = .automatic,
+        @ViewBuilder actions: () -> A
+    ) -> some View {
+        confirmationDialogHost(
+            title: title,
+            isPresented: isPresented,
+            titleVisibility: titleVisibility,
+            actions: actions
+        )
+    }
+
+    public nonisolated func confirmationDialog<A: View, M: View>(
+        _ titleKey: LocalizedStringKey,
+        isPresented: Binding<Bool>,
+        titleVisibility: Visibility = .automatic,
+        @ViewBuilder actions: () -> A,
+        @ViewBuilder message: () -> M
+    ) -> some View {
+        confirmationDialogHost(
+            title: Text(titleKey),
+            isPresented: isPresented,
+            titleVisibility: titleVisibility,
+            actions: actions,
+            message: message
+        )
+    }
+
+    @_disfavoredOverload
+    public nonisolated func confirmationDialog<S: StringProtocol, A: View, M: View>(
+        _ title: S,
+        isPresented: Binding<Bool>,
+        titleVisibility: Visibility = .automatic,
+        @ViewBuilder actions: () -> A,
+        @ViewBuilder message: () -> M
+    ) -> some View {
+        confirmationDialogHost(
+            title: Text(title),
+            isPresented: isPresented,
+            titleVisibility: titleVisibility,
+            actions: actions,
+            message: message
+        )
+    }
+
+    public nonisolated func confirmationDialog<A: View, M: View>(
+        _ title: Text,
+        isPresented: Binding<Bool>,
+        titleVisibility: Visibility = .automatic,
+        @ViewBuilder actions: () -> A,
+        @ViewBuilder message: () -> M
+    ) -> some View {
+        confirmationDialogHost(
+            title: title,
+            isPresented: isPresented,
+            titleVisibility: titleVisibility,
+            actions: actions,
+            message: message
+        )
+    }
+
+    public nonisolated func confirmationDialog<A: View, T>(
+        _ titleKey: LocalizedStringKey,
+        isPresented: Binding<Bool>,
+        titleVisibility: Visibility = .automatic,
+        presenting data: T?,
+        @ViewBuilder actions: (T) -> A
+    ) -> some View {
+        confirmationDialogHost(
+            title: Text(titleKey),
+            isPresented: isPresented,
+            titleVisibility: titleVisibility,
+            presenting: data,
+            actions: actions
+        )
+    }
+
+    @_disfavoredOverload
+    public nonisolated func confirmationDialog<S: StringProtocol, A: View, T>(
+        _ title: S,
+        isPresented: Binding<Bool>,
+        titleVisibility: Visibility = .automatic,
+        presenting data: T?,
+        @ViewBuilder actions: (T) -> A
+    ) -> some View {
+        confirmationDialogHost(
+            title: Text(title),
+            isPresented: isPresented,
+            titleVisibility: titleVisibility,
+            presenting: data,
+            actions: actions
+        )
+    }
+
+    public nonisolated func confirmationDialog<A: View, T>(
+        _ title: Text,
+        isPresented: Binding<Bool>,
+        titleVisibility: Visibility = .automatic,
+        presenting data: T?,
+        @ViewBuilder actions: (T) -> A
+    ) -> some View {
+        confirmationDialogHost(
+            title: title,
+            isPresented: isPresented,
+            titleVisibility: titleVisibility,
+            presenting: data,
+            actions: actions
+        )
+    }
+
+    public nonisolated func confirmationDialog<A: View, M: View, T>(
+        _ titleKey: LocalizedStringKey,
+        isPresented: Binding<Bool>,
+        titleVisibility: Visibility = .automatic,
+        presenting data: T?,
+        @ViewBuilder actions: (T) -> A,
+        @ViewBuilder message: (T) -> M
+    ) -> some View {
+        confirmationDialogHost(
+            title: Text(titleKey),
+            isPresented: isPresented,
+            titleVisibility: titleVisibility,
+            presenting: data,
+            actions: actions,
+            message: message
+        )
+    }
+
+    @_disfavoredOverload
+    public nonisolated func confirmationDialog<S: StringProtocol, A: View, M: View, T>(
+        _ title: S,
+        isPresented: Binding<Bool>,
+        titleVisibility: Visibility = .automatic,
+        presenting data: T?,
+        @ViewBuilder actions: (T) -> A,
+        @ViewBuilder message: (T) -> M
+    ) -> some View {
+        confirmationDialogHost(
+            title: Text(title),
+            isPresented: isPresented,
+            titleVisibility: titleVisibility,
+            presenting: data,
+            actions: actions,
+            message: message
+        )
+    }
+
+    public nonisolated func confirmationDialog<A: View, M: View, T>(
+        _ title: Text,
+        isPresented: Binding<Bool>,
+        titleVisibility: Visibility = .automatic,
+        presenting data: T?,
+        @ViewBuilder actions: (T) -> A,
+        @ViewBuilder message: (T) -> M
+    ) -> some View {
+        confirmationDialogHost(
+            title: title,
+            isPresented: isPresented,
+            titleVisibility: titleVisibility,
+            presenting: data,
+            actions: actions,
+            message: message
+        )
+    }
+}
+
+@available(OpenSwiftUI_v3_0, *)
+extension View {
+    public nonisolated func alert<A: View>(
+        _ titleKey: LocalizedStringKey,
+        isPresented: Binding<Bool>,
+        @ViewBuilder actions: () -> A
+    ) -> some View {
+        alert(Text(titleKey), isPresented: isPresented, actions: actions)
+    }
+
+    @_disfavoredOverload
+    public nonisolated func alert<S: StringProtocol, A: View>(
+        _ title: S,
+        isPresented: Binding<Bool>,
+        @ViewBuilder actions: () -> A
+    ) -> some View {
+        alert(Text(title), isPresented: isPresented, actions: actions)
+    }
+
+    public nonisolated func alert<A: View>(
+        _ title: Text,
+        isPresented: Binding<Bool>,
+        @ViewBuilder actions: () -> A
+    ) -> some View {
+        background {
+            AlertHost(
+                isPresented: isPresented,
+                title: title,
+                message: nil,
+                buttons: [],
+                actions: actions()
+            )
+        }
+    }
+}
 #endif
