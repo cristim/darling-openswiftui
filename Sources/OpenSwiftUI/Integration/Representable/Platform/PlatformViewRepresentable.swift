@@ -208,6 +208,10 @@ struct PlatformViewChild<Content: PlatformViewRepresentable>: StatefulRule {
     var coordinator: Content.Coordinator?
     var platformView: PlatformViewHost<Content>?
     var resetSeed: UInt32
+    #if OPENSWIFTUI_DARLING_OBSERVATION
+    // Standard observation cancels both slots on any change, so keep makeViewProvider's accesses until reset.
+    private var makeStandardAccesses: StandardObservationAccessList?
+    #endif
     let tracker: PropertyList.Tracker
 
     init(
@@ -242,6 +246,9 @@ struct PlatformViewChild<Content: PlatformViewRepresentable>: StatefulRule {
         self.coordinator = coordinator
         self.platformView = platformView
         self.resetSeed = resetSeed
+        #if OPENSWIFTUI_DARLING_OBSERVATION
+        self.makeStandardAccesses = nil
+        #endif
         self.tracker = .init()
     }
 
@@ -323,7 +330,7 @@ struct PlatformViewChild<Content: PlatformViewRepresentable>: StatefulRule {
                 )
                 let host = ViewGraph.viewRendererHost
                 #if OPENSWIFTUI_DARLING_OBSERVATION
-                platformView = withObservation(standardSlot: .properties) {
+                let (hostView, accesses) = _withObservationCollectingStandard(attribute: attribute) {
                     Graph.withoutUpdate {
                         context.values.asCurrent {
                             PlatformViewHost(
@@ -336,6 +343,8 @@ struct PlatformViewChild<Content: PlatformViewRepresentable>: StatefulRule {
                         }
                     }
                 }
+                platformView = hostView
+                makeStandardAccesses = accesses
                 #else
                 platformView = withObservation {
                     Graph.withoutUpdate {
@@ -377,6 +386,11 @@ struct PlatformViewChild<Content: PlatformViewRepresentable>: StatefulRule {
                     }
                 }
             }
+            _installStandardObservation(
+                accessList: makeStandardAccesses,
+                attribute: attribute,
+                slot: .properties
+            )
             #else
             withObservation {
                 Graph.withoutUpdate {
@@ -434,6 +448,9 @@ extension PlatformViewChild: ObservedAttribute {
     private mutating func reset() {
         coordinator = nil
         platformView = nil
+        #if OPENSWIFTUI_DARLING_OBSERVATION
+        makeStandardAccesses = nil
+        #endif
     }
 }
 
