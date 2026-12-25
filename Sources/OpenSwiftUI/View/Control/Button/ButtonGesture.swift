@@ -54,7 +54,7 @@ private struct ButtonGestureModifier: ViewModifier {
                         }
                     }
             )
-            .modifier(PressReporter(isPressed: isInside, pressing: pressing))
+            .modifier(PressReporter(isPressed: isEnabled && isInside, pressing: pressing))
     }
 }
 
