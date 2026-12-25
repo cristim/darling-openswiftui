@@ -53,13 +53,12 @@ public struct PickerBuilder<SelectionValue: Hashable> {
         content
     }
 
-    // `buildExpression` has already checked the selection type of every element.
+    // `buildExpression` checks the selection type of every element; avoid an unverified scalar pack constraint.
     @_disfavoredOverload
     @_alwaysEmitIntoClient
     public static func buildBlock<each Content: PickerContent>(
         _ content: repeat each Content
-    ) -> _TuplePickerContent<SelectionValue, (repeat each Content)>
-    where repeat (each Content).SelectionValue == SelectionValue {
+    ) -> _TuplePickerContent<SelectionValue, (repeat each Content)> {
         _TuplePickerContent((repeat each content))
     }
 
@@ -105,7 +104,7 @@ public struct _OptionalPickerContent<SelectionValue: Hashable, Content: PickerCo
 where Content.SelectionValue == SelectionValue {
     public let content: Content?
 
-    @inlinable
+    @usableFromInline
     nonisolated internal init(_ content: Content?) {
         self.content = content
     }
@@ -134,12 +133,12 @@ public struct _ConditionalPickerContent<
     @usableFromInline
     let storage: Storage
 
-    @inlinable
+    @usableFromInline
     nonisolated internal init(first: First) {
         storage = .first(first)
     }
 
-    @inlinable
+    @usableFromInline
     nonisolated internal init(second: Second) {
         storage = .second(second)
     }
