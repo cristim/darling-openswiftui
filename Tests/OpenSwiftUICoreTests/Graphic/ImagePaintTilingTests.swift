@@ -92,6 +92,15 @@ struct ImagePaintTilingTests {
         #expect(tiling.block(pixelScale: CGSize(width: 2, height: 2)) == nil)
     }
 
+    @Test
+    func fractionalPixelTilesAreDrawnDirectly() throws {
+        let tiling = try #require(ImagePaintTiling(
+            imageSize: CGSize(width: 1, height: 1), sourceRect: unit, scale: 1.49,
+            origin: .zero, covering: CGRect(x: 0, y: 0, width: 200, height: 200)
+        ))
+        #expect(tiling.block(pixelScale: CGSize(width: 1, height: 1)) == nil)
+    }
+
     @Test(arguments: [CGFloat(1.3), 2.7, 10.5])
     func neighbouringTilesMeetOnWholePixels(length: CGFloat) throws {
         let tiling = try #require(ImagePaintTiling(

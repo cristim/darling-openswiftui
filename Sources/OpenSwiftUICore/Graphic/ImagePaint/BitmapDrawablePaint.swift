@@ -18,9 +18,12 @@ extension BitmapDrawablePaint {
     /// The paint clipped to `path`, as a bitmap of `size` points at `scale`. `path` and `bounds` are in the coordinates of
     /// the layer: origin at its top left, y down.
     package func makeImage(path: CGPath, bounds: CGRect, size: CGSize, scale: CGFloat) -> CGImage? {
-        let width = Int((size.width * scale).rounded(.up))
-        let height = Int((size.height * scale).rounded(.up))
-        guard width > 0, height > 0,
+        let rawWidth = (size.width * scale).rounded(.up)
+        let rawHeight = (size.height * scale).rounded(.up)
+        guard rawWidth.isFinite, rawHeight.isFinite,
+              rawWidth > 0, rawHeight > 0,
+              rawWidth < CGFloat(Int.max), rawHeight < CGFloat(Int.max),
+              let width = Int(exactly: rawWidth), let height = Int(exactly: rawHeight),
               let space = CGColorSpace(name: CGColorSpace.sRGB),
               let context = _CGBitmapContextCreate(width, height, space, CGImageAlphaInfo.premultipliedLast.rawValue)
         else { return nil }

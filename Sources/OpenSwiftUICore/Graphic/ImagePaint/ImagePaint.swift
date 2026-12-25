@@ -103,7 +103,7 @@ package struct ImageResolvedPaint: ResolvedPaint {
     package var opacity: Float = 1
 
     package var isClear: Bool {
-        (image == nil && color?.isClear != false) || opacity == 0 || sourceRect.isEmpty
+        (image == nil && color?.isClear != false) || opacity == 0 || sourceRect.standardized.isEmpty
     }
     package static var leafProtobufTag: CodableResolvedPaint.Tag? { nil }
     package func encode(to encoder: inout ProtobufEncoder) throws {}

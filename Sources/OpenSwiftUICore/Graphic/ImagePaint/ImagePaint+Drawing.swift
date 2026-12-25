@@ -72,12 +72,12 @@ extension ImageResolvedPaint: BitmapDrawablePaint {
             context.setQuality(quality)
         }
 
-        // Tile edges go on whole pixels unless the transform turns them off the pixel grid.
+        // Tile edges go on whole pixels unless the transform rotates or shears them off the pixel grid.
         typealias Axis = ImagePaintTiling.DeviceAxis
-        let x = transform.b == 0 ? Axis(scale: transform.a, offset: transform.tx)
-            : transform.a == 0 ? Axis(scale: transform.b, offset: transform.ty) : nil
-        let y = transform.c == 0 ? Axis(scale: transform.d, offset: transform.ty)
-            : transform.d == 0 ? Axis(scale: transform.c, offset: transform.tx) : nil
+        let x = transform.b == 0 && transform.c == 0 ? Axis(scale: transform.a, offset: transform.tx)
+            : transform.a == 0 && transform.d == 0 ? Axis(scale: transform.b, offset: transform.ty) : nil
+        let y = transform.c == 0 && transform.b == 0 ? Axis(scale: transform.d, offset: transform.ty)
+            : transform.d == 0 && transform.a == 0 ? Axis(scale: transform.c, offset: transform.tx) : nil
 
         guard let block = tiling.block(pixelScale: pixelScale) else {
             for row in tiling.rows {

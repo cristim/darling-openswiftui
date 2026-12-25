@@ -28,13 +28,14 @@ package struct ImagePaintTiling: Equatable {
         guard scale > 0, scale.isFinite, tile.width > 0, tile.height > 0, !area.isEmpty else { return nil }
         // GUESS: a tile smaller than a device pixel is drawn one pixel large.
         if tile.width < minimumTile.width {
-            scaled.width *= minimumTile.width / tile.width
+            scaled.width = minimumTile.width / source.width
             tile.width = minimumTile.width
         }
         if tile.height < minimumTile.height {
-            scaled.height *= minimumTile.height / tile.height
+            scaled.height = minimumTile.height / source.height
             tile.height = minimumTile.height
         }
+        guard scaled.width.isFinite, scaled.height.isFinite else { return nil }
         let first = (x: ((area.minX - origin.x) / tile.width).rounded(.down), y: ((area.minY - origin.y) / tile.height).rounded(.down))
         let end = (x: ((area.maxX - origin.x) / tile.width).rounded(.up), y: ((area.maxY - origin.y) / tile.height).rounded(.up))
         // Keeps the indices within Int.
@@ -94,20 +95,22 @@ package struct ImagePaintTiling: Equatable {
         package var grid: ImagePaintTiling
     }
 
-    /// Returns nil when the tiles are to be drawn one by one: they are few, or a side of one is over 1024 device pixels,
-    /// which the bitmap could only hold blurred (and then there are fewer tiles than a thousandth of the pixels). The
-    /// bitmap has at most 1024 pixels a side and, unless it holds every tile of an axis, covers at least 256 of them.
+    /// Returns nil when the tiles are to be drawn one by one: they are few, a side is not a whole number of device
+    /// pixels (so rounding would distort the pattern), or a side is over 1024 device pixels. The bitmap has at most
+    /// 1024 pixels a side.
     package func block(pixelScale: CGSize) -> Block? {
         guard Double(columns.count) * Double(rows.count) > 4096 else { return nil }
         let side = 1024
-        guard tile.width * pixelScale.width <= CGFloat(side), tile.height * pixelScale.height <= CGFloat(side) else {
+        let rawWidth = tile.width * pixelScale.width
+        let rawHeight = tile.height * pixelScale.height
+        guard rawWidth <= CGFloat(side), rawHeight <= CGFloat(side),
+              abs(rawWidth - rawWidth.rounded()) < 1e-6,
+              abs(rawHeight - rawHeight.rounded()) < 1e-6
+        else {
             return nil
         }
-        func pixels(_ length: CGFloat) -> Int {
-            Int(max(1, length.rounded()))
-        }
-        let tileWidth = pixels(tile.width * pixelScale.width)
-        let tileHeight = pixels(tile.height * pixelScale.height)
+        let tileWidth = Int(max(1, rawWidth.rounded()))
+        let tileHeight = Int(max(1, rawHeight.rounded()))
         let across = max(1, min(columns.count, side / tileWidth))
         let down = max(1, min(rows.count, side / tileHeight))
         func blocks(_ tiles: Range<Int>, _ count: Int) -> Range<Int> {

@@ -87,9 +87,13 @@ struct ImagePaintTests {
 
     @Test(arguments: [
         (Image.Orientation.up, ["RGRG", "RGRG"]),
+        (Image.Orientation.upMirrored, ["GRGR", "GRGR"]),
         (Image.Orientation.down, ["GRGR", "GRGR"]),
+        (Image.Orientation.downMirrored, ["RGRG", "RGRG"]),
         (Image.Orientation.right, ["RRRR", "GGGG"]),
+        (Image.Orientation.rightMirrored, ["GGGG", "RRRR"]),
         (Image.Orientation.left, ["GGGG", "RRRR"]),
+        (Image.Orientation.leftMirrored, ["RRRR", "GGGG"]),
     ])
     func appliesTheOrientation(orientation: Image.Orientation, expected: [String]) throws {
         let pixels = try render(paint(["RG"], orientation: orientation), width: 4, height: 2)
@@ -123,6 +127,15 @@ struct ImagePaintTests {
     func translucentTilesLeaveNoSeams(scale: CGFloat, side: Int) throws {
         let pixels = try render(paint(["h"], scale: scale), width: side, height: side)
         #expect(pixels == Array(repeating: String(repeating: "h", count: side), count: side))
+    }
+
+    @Test
+    func negativeSourceRectMatchesStandardizedRect() throws {
+        let negative = try paint(["RG", "BW"], sourceRect: CGRect(x: 1, y: 0, width: -0.5, height: 1))
+        let resolved = negative.resolvedPaint(in: EnvironmentValues())
+        #expect(!resolved.isClear)
+        let pixels = try render(negative, width: 3, height: 3)
+        #expect(pixels == ["GGG", "WWW", "GGG"])
     }
 
     @Test
