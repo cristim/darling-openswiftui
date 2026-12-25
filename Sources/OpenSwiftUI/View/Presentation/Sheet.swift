@@ -73,7 +73,9 @@ extension EnvironmentValues {
                 if Thread.isMainThread {
                     MainActor.assumeIsolated { dismiss() }
                 } else {
-                    DispatchQueue.main.async { dismiss() }
+                    DispatchQueue.main.async {
+                        MainActor.assumeIsolated { dismiss() }
+                    }
                 }
             }
         )
@@ -255,18 +257,18 @@ nonisolated private struct SheetHost<Content: View>: NSViewRepresentable {
 
         private func preferredSize() -> CGSize {
             let host = controller.host
-            let ideal = host.idealSize()
             guard #available(OpenSwiftUI_v6_0, *),
                   let sizing = host.preferenceValue(PresentationSizingKey.self) else {
                 limitToContent(true)
-                return ideal
+                return host.idealSize()
             }
-            limitToContent(sizing is FittedPresentationSizing)
             let root = PresentationSizingRoot { proposal in
                 host.sizeThatFits(_ProposedSize(width: proposal.width, height: proposal.height))
             }
+            let proposed = sizing.proposedSize(for: root, context: PresentationSizingContext())
+            limitToContent(sizing is FittedPresentationSizing || (proposed.width == nil && proposed.height == nil))
             // The sizing chooses what the content is offered, and the sheet takes the size of the content.
-            return root.sizeThatFits(sizing.proposedSize(for: root, context: PresentationSizingContext()))
+            return root.sizeThatFits(proposed)
         }
 
         /// The largest size of a text is one long line, so a sheet with another width must not be cut to it.
