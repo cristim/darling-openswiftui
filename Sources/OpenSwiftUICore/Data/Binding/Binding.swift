@@ -81,8 +81,10 @@ public struct Binding<Value> {
     /// the binding value changes.
     public var transaction: Transaction
 
+    @usableFromInline
     package var location: AnyLocation<Value>
 
+    @usableFromInline
     package var _value: Value
 
     package init(value: Value, location: AnyLocation<Value>, transaction: Transaction) {

@@ -108,5 +108,31 @@ struct StandardObservationTests {
         bodyModel.value = 1
         #expect(!host.hasPendingTransactions)
     }
+
+    @MainActor
+    @available(macOS 14.0, iOS 17.0, tvOS 17.0, watchOS 10.0, *)
+    @Test("an attribute of an invalidated subgraph loses its tracking and gets no new tracking")
+    func invalidatedSubgraphDropsTracking() {
+        let oldModel = Model()
+        let newModel = Model()
+        let host = GraphHost(data: .init())
+        let subgraph = Subgraph(graph: host.graph)
+        host.rootSubgraph.addChild(subgraph)
+        let attribute = subgraph.apply { Attribute(value: 0) }
+        host.rootSubgraph.apply {
+            _ = _withObservation(attribute: attribute) {
+                oldModel.value
+            }
+        }
+        subgraph.invalidate()
+        host.rootSubgraph.apply {
+            _ = _withObservation(attribute: attribute) {
+                newModel.value
+            }
+        }
+        oldModel.value = 1
+        newModel.value = 1
+        #expect(!host.hasPendingTransactions)
+    }
 }
 #endif
