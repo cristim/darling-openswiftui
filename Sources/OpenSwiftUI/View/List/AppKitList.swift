@@ -85,6 +85,7 @@ private struct SidebarListRoot<Value: Hashable>: _VariadicView.UnaryViewRoot {
 @available(OpenSwiftUI_v1_0, *)
 private struct ListRows<Value: Hashable> {
     @Environment(\.defaultMinListRowHeight) private var minimumRowHeight
+    @Environment(\.defaultMinListHeaderHeight) private var minimumHeaderHeight
     @Environment(\.listAlternatesRows) private var alternatesRows
     @Environment(\.appKitListStyle) private var style
     @Environment(\.isEnabled) private var isEnabled
@@ -109,6 +110,8 @@ private struct ListRows<Value: Hashable> {
         let selectionValue: Value?
         let index: Int
         let isSectionHeading: Bool
+        let isSectionHeader: Bool
+        let expansion: Binding<Bool>?
     }
 }
 
@@ -117,11 +120,23 @@ extension ListRows: View {
     var body: some View {
         var occurrences: [AnyHashable: Int] = [:]
         let rows = children.enumerated().compactMap { index, child -> Row? in
+            if style.appearance == .sidebar, child[IsEmptyViewTraitKey.self] { return nil }
+            // Child IDs can repeat across separate section sublists. Hidden rows count
+            // too, or collapsing a section would hand its IDs to later rows.
+            let childID = child.id
+            let occurrence = occurrences[childID, default: 0]
+            occurrences[childID] = occurrence + 1
             let isSectionHeading: Bool
+            var isSectionHeader = false
+            var expansion: Binding<Bool>?
             if style.appearance == .sidebar {
-                if child[IsEmptyViewTraitKey.self] { return nil }
                 if #available(OpenSwiftUI_v4_0, *) {
-                    isSectionHeading = child[IsSectionHeaderTraitKey.self] || child[IsSectionFooterTraitKey.self]
+                    isSectionHeader = child[IsSectionHeaderTraitKey.self]
+                    isSectionHeading = isSectionHeader || child[IsSectionFooterTraitKey.self]
+                    if child[IsCollapsibleTraitKey.self] {
+                        expansion = child[IsExpandedTraitKey.self]
+                    }
+                    if !isSectionHeader, expansion?.wrappedValue == false { return nil }
                 } else {
                     isSectionHeading = child[IsSectionFooterTraitKey.self]
                 }
@@ -137,12 +152,9 @@ extension ListRows: View {
                 case .untagged: value = child.id(as: Value.self)
                 }
             }
-            // Child IDs can repeat across separate section sublists.
-            let childID = child.id
-            let occurrence = occurrences[childID, default: 0]
-            occurrences[childID] = occurrence + 1
             return Row(id: .init(childID: childID, occurrence: occurrence), content: child,
-                       selectionValue: value, index: index, isSectionHeading: isSectionHeading)
+                       selectionValue: value, index: index, isSectionHeading: isSectionHeading,
+                       isSectionHeader: isSectionHeader, expansion: expansion)
         }
         VStack(alignment: .leading, spacing: style.appearance == .sidebar ? 2 : 0) {
             ForEach(rows) { row in
@@ -152,7 +164,9 @@ extension ListRows: View {
                         .foregroundColor(.secondary)
                         .padding(.horizontal, 8)
                         .padding(.top, 6)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(maxWidth: .infinity, minHeight: row.isSectionHeader ? minimumHeaderHeight.map { max(0, $0) } : nil,
+                               alignment: .leading)
+                        .overlay(disclosure(row.isSectionHeader ? row.expansion : nil), alignment: .trailing)
                 } else {
                     selectableRow(row, rows: rows)
                 }
@@ -167,11 +181,23 @@ extension ListRows: View {
     }
 
     @ViewBuilder
+    private func disclosure(_ expansion: Binding<Bool>?) -> some View {
+        if let expansion {
+            _DisclosureIndicator()
+                .rotationEffect(.degrees(expansion.wrappedValue ? 90 : 0))
+                .frame(width: 16, height: 16)
+                .contentShape(Rectangle())
+                .onTapGesture { expansion.wrappedValue.toggle() }
+                .padding(.trailing, 8)
+        }
+    }
+
+    @ViewBuilder
     @MainActor
     private func selectableRow(_ row: Row, rows: [Row]) -> some View {
         let selected = row.selectionValue.map { selection.contains($0) } ?? false
         let background = rowBackground(selected: selected, index: row.index)
-        let view = row.content
+        let view = tintedRowContent(row)
             .padding(.horizontal, style.insetsRows ? 8 : 0)
             .frame(maxWidth: .infinity, minHeight: max(0, minimumRowHeight), alignment: .leading)
             .background(rowHighlight(background), alignment: .center)
@@ -192,6 +218,24 @@ extension ListRows: View {
             )
         } else {
             view
+        }
+    }
+
+    @ViewBuilder
+    private func tintedRowContent(_ row: Row) -> some View {
+        if #available(OpenSwiftUI_v3_0, *) {
+            let tintColor: Color? = switch row.content[ListItemTintTraitKey.self]?.storage {
+            case let .fixed(color), let .preferred(color): color
+            case .monochrome: .primary
+            case nil: nil
+            }
+            row.content.transformEnvironment(\.tint) { value in
+                if let tintColor {
+                    value = AnyShapeStyle(tintColor)
+                }
+            }
+        } else {
+            row.content
         }
     }
 
