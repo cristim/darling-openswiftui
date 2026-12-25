@@ -206,7 +206,7 @@ private final class ScrollViewport<Content: View>: NSScrollView {
         )
         defer {
             // Measuring does not change what is on screen.
-            if let known { host.visibleContainerSize = known }
+            host.visibleContainerSize = known
         }
         let measured = measure(width: proposedWidth, height: proposedHeight)
         // An infinite proposal asks for the maximum size, which is unbounded.

@@ -22,6 +22,7 @@ extension View {
         alignment: Alignment = .center
     ) -> some View {
         containerRelativeFrame(axes, alignment: alignment) { length, _ in
+            guard count > 0, span > 0 else { return 0 }
             // A container without room for the spacing, such as one that has no size yet, has empty parts.
             let part = max(0, length - spacing * CGFloat(count - 1)) / CGFloat(count)
             return part * CGFloat(span) + spacing * CGFloat(span - 1)
