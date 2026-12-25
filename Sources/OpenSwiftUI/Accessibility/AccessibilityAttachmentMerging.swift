@@ -15,6 +15,8 @@ extension AccessibilityAttachment {
         result.value = outer.value ?? value
         result.textContentType = outer.textContentType ?? textContentType
         result.frame = outer.frame ?? frame
+        result.traits = traits.union(outer.traits).subtracting(outer.removedTraits)
+        result.removedTraits = removedTraits.union(outer.removedTraits).subtracting(outer.traits)
         let hasOuterDefault = outer.actions.contains { $0.name == nil }
         result.actions = outer.actions + actions.filter { $0.name != nil || !hasOuterDefault }
         return result
@@ -33,7 +35,10 @@ extension AccessibilityAttachment.Tree {
             return .branch(children.map { $0.merged() })
         case let .attachment(attachment, child):
             let child = child.merged()
-            guard attachment.needsElement || attachment.isHidden else { return child }
+            // Traits alone make no element, but merge into the one of the same view.
+            guard attachment.needsElement || attachment.isHidden
+                    || !attachment.traits.isEmpty || !attachment.removedTraits.isEmpty
+            else { return child }
             // Both identifiers stay reachable, so two of them keep two elements.
             guard case let .attachment(inner, grandchild) = child, inner.view == attachment.view,
                   attachment.behavior == nil,
