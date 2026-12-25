@@ -72,6 +72,8 @@ package func _installStandardObservation<T>(
     }
 
     guard let subgraph else { return }
+    let isDetail = osuiDiagIsHostDetail(graphHost)
+    osuiDiagLog(isDetail ? "stdobs.install.detail" : "stdobs.install", "slot=\(slot) detail=\(isDetail) host=\(ObjectIdentifier(graphHost))", limit: isDetail ? 40 : 20)
     let host = WeakUncheckedSendable(graphHost)
     let tracking = Observation.ObservationTracking(rawList)
     let cancel: @Sendable () -> Void = { tracking.cancel() }
@@ -131,8 +133,9 @@ private func makeDidSetHandler(
 ) -> @Sendable (Observation.ObservationTracking) -> Void {
     { [weak observations, weak group] _ in
         Update.ensure {
-            guard let group,
-                  let taken = observations?.takeChange(for: key, from: group) else { return }
+            let taken = group.flatMap { observations?.takeChange(for: key, from: $0) }
+            osuiDiagLog("stdobs.didSet", "detail=\(osuiDiagIsHostDetail(host.value)) host=\(host.value.map { "\(ObjectIdentifier($0))" } ?? "nil") taken=\(taken != nil) attr=\(key.attribute != nil)", limit: 80)
+            guard let taken else { return }
             for cancel in taken.cancels {
                 cancel()
             }

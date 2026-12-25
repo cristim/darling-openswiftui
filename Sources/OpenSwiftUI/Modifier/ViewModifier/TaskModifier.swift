@@ -207,27 +207,33 @@ public struct _TaskModifier: ViewModifier {
         var modifier: _TaskModifier
 
         var value: InnerModifier {
-            InnerModifier(base: modifier)
+            InnerModifier(base: modifier, isDetail: osuiDiagIsDetail())
         }
     }
 
     private struct InnerModifier: ViewModifier {
         var base: _TaskModifier
+        var isDetail: Bool
 
         @State
         private var task: Task<Void, Never>?
 
         func body(content: Content) -> some View {
+            let isDetail = self.isDetail
             content.modifier(_AppearanceActionModifier(
                 appear: {
+                    osuiDiagLog("task.appear", "Task detail=\(isDetail) hasTask=\(task != nil)", limit: 80)
                     guard task == nil else { return }
                     let action = base.action
                     task = Task.detached(priority: base.priority) {
+                        osuiDiagLog("task.start", "Task detail=\(isDetail)", limit: 80)
                         await action()
+                        osuiDiagLog("task.done", "Task detail=\(isDetail) cancelled=\(Task.isCancelled)", limit: 80)
                     }
                 },
                 disappear: {
                     if let task {
+                        osuiDiagLog("task.cancel", "Task detail=\(isDetail)", limit: 80)
                         task.cancel()
                         self.task = nil
                     }
@@ -296,12 +302,13 @@ public struct _TaskValueModifier<Value>: ViewModifier where Value: Equatable {
         var modifier: _TaskValueModifier<Value>
 
         var value: InnerModifier {
-            InnerModifier(base: modifier)
+            InnerModifier(base: modifier, isDetail: osuiDiagIsDetail())
         }
     }
 
     private struct InnerModifier: ViewModifier {
         var base: _TaskValueModifier<Value>
+        var isDetail: Bool
 
         struct TaskState {
             var task: Task<Void, Never>
@@ -312,25 +319,32 @@ public struct _TaskValueModifier<Value>: ViewModifier where Value: Equatable {
         private var taskState: TaskState?
 
         func body(content: Content) -> some View {
+            let isDetail = self.isDetail
+            let vType = "\(Value.self)"
             content.modifier(_AppearanceActionModifier(
                 appear: {
+                    osuiDiagLog("task.appear", "TaskVal(\(vType)) detail=\(isDetail) hasTask=\(taskState != nil)", limit: 80)
                     guard taskState == nil else { return }
                     let action = base.action
                     taskState = TaskState(
                         task: .detached(priority: base.priority) {
+                            osuiDiagLog("task.start", "TaskVal(\(vType)) detail=\(isDetail)", limit: 80)
                             await action()
+                            osuiDiagLog("task.done", "TaskVal(\(vType)) detail=\(isDetail) cancelled=\(Task.isCancelled)", limit: 80)
                         },
                         value: base.value
                     )
                 },
                 disappear: {
                     if let taskState {
+                        osuiDiagLog("task.cancel", "TaskVal(\(vType)) detail=\(isDetail)", limit: 80)
                         taskState.task.cancel()
                         self.taskState = nil
                     }
                 }
             ))
             .onChange(of: base.value) {
+                osuiDiagLog("task.idChange", "TaskVal(\(vType)) detail=\(isDetail) hasTask=\(taskState != nil)", limit: 80)
                 guard let taskState,
                       taskState.value != base.value
                 else { return }
@@ -338,7 +352,9 @@ public struct _TaskValueModifier<Value>: ViewModifier where Value: Equatable {
                 let action = base.action
                 self.taskState = TaskState(
                     task: .detached(priority: base.priority) {
+                        osuiDiagLog("task.start", "TaskVal(\(vType)) restart detail=\(isDetail)", limit: 80)
                         await action()
+                        osuiDiagLog("task.done", "TaskVal(\(vType)) restart detail=\(isDetail) cancelled=\(Task.isCancelled)", limit: 80)
                     },
                     value: base.value
                 )

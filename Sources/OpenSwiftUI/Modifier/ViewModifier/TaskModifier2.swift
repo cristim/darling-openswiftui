@@ -70,19 +70,23 @@ public struct _TaskModifier2: ViewModifier {
         var modifier: _TaskModifier2
 
         var value: Inner {
-            Inner(base: modifier)
+            Inner(base: modifier, isDetail: osuiDiagIsDetail())
         }
     }
 
     private struct Inner: ViewModifier {
         var base: _TaskModifier2
+        var isDetail: Bool
 
         @State
         private var task: Task<Void, Never>?
 
         func body(content: Content) -> some View {
+            let isDetail = self.isDetail
+            let name = base.name
             content.modifier(_AppearanceActionModifier(
                 appear: {
+                    osuiDiagLog("task.appear", "Task2(\(name)) detail=\(isDetail) hasTask=\(task != nil)", limit: 80)
                     guard task == nil else { return }
                     let action = base.action
                     task = Task.detached(
@@ -90,11 +94,14 @@ public struct _TaskModifier2: ViewModifier {
                         executorPreference: base.executorPreference,
                         priority: base.priority
                     ) {
+                        osuiDiagLog("task.start", "Task2(\(name)) detail=\(isDetail)", limit: 80)
                         await action()
+                        osuiDiagLog("task.done", "Task2(\(name)) detail=\(isDetail) cancelled=\(Task.isCancelled)", limit: 80)
                     }
                 },
                 disappear: {
                     if let task {
+                        osuiDiagLog("task.cancel", "Task2(\(name)) detail=\(isDetail)", limit: 80)
                         task.cancel()
                         self.task = nil
                     }
@@ -169,12 +176,13 @@ public struct _TaskValueModifier2<Value>: ViewModifier where Value: Equatable {
         var modifier: _TaskValueModifier2<Value>
 
         var value: Inner {
-            Inner(base: modifier)
+            Inner(base: modifier, isDetail: osuiDiagIsDetail())
         }
     }
 
     private struct Inner: ViewModifier {
         var base: _TaskValueModifier2<Value>
+        var isDetail: Bool
 
         struct TaskState {
             var task: Task<Void, Never>
@@ -184,37 +192,45 @@ public struct _TaskValueModifier2<Value>: ViewModifier where Value: Equatable {
         @State
         private var taskState: TaskState?
 
-        private func start() -> TaskState {
+        private func start(label: String) -> TaskState {
             let action = base.action
+            let isDetail = self.isDetail
             return TaskState(
                 task: .detached(
                     name: base.name,
                     executorPreference: base.executorPreference,
                     priority: base.priority
                 ) {
+                    osuiDiagLog("task.start", "TaskVal2(\(label)) detail=\(isDetail)", limit: 80)
                     await action()
+                    osuiDiagLog("task.done", "TaskVal2(\(label)) detail=\(isDetail) cancelled=\(Task.isCancelled)", limit: 80)
                 },
                 id: base.id
             )
         }
 
         func body(content: Content) -> some View {
+            let isDetail = self.isDetail
+            let label = "\(base.name):\(Value.self)"
             content.modifier(_AppearanceActionModifier(
                 appear: {
+                    osuiDiagLog("task.appear", "TaskVal2(\(label)) detail=\(isDetail) hasTask=\(taskState != nil)", limit: 80)
                     guard taskState == nil else { return }
-                    taskState = start()
+                    taskState = start(label: label)
                 },
                 disappear: {
                     if let taskState {
+                        osuiDiagLog("task.cancel", "TaskVal2(\(label)) detail=\(isDetail)", limit: 80)
                         taskState.task.cancel()
                         self.taskState = nil
                     }
                 }
             ))
             .onChange(of: base.id) {
+                osuiDiagLog("task.idChange", "TaskVal2(\(label)) detail=\(isDetail) hasTask=\(taskState != nil)", limit: 80)
                 guard let taskState, taskState.id != base.id else { return }
                 taskState.task.cancel()
-                self.taskState = start()
+                self.taskState = start(label: label)
             }
         }
     }

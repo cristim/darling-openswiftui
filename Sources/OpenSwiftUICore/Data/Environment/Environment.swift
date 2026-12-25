@@ -331,6 +331,9 @@ private struct EnvironmentBox<Value>: DynamicPropertyBox {
             let (newValue, accessList, standardAccessList) = _withObservationTracking {
                 environment[keyPath: propertyKeyPath]
             }
+            if standardAccessList != nil {
+                osuiDiagLog("envbox.stdobs", "type=\(Value.self) detail=\(osuiDiagIsDetail())", limit: 40)
+            }
             hadObservation = accessList != nil || standardAccessList != nil
             #else
             let (newValue, accessList) = _withObservation {

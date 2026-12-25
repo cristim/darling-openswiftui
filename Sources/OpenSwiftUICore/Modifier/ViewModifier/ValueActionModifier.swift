@@ -196,10 +196,16 @@ package struct ValueActionDispatcher<Modifier>: StatefulRule, AsyncAttribute whe
             cycleDetector.reset()
         }
         let newValue = modifier
+        let isDetail = osuiDiagIsDetail()
+        let hadOld = oldValue != nil
         defer { oldValue = newValue }
+        if !hadOld && isDetail {
+            osuiDiagLog("onChange.init", "\(Modifier.self) detail=true", limit: 80)
+        }
         guard oldValue.map({ $0.value != newValue.value }) == true else {
             return
         }
+        osuiDiagLog("onChange.fire", "\(Modifier.self) detail=\(isDetail)", limit: 80)
         guard cycleDetector.dispatch(
             label: "onChange(of: \(Modifier.self)) action",
             isDebug: true
@@ -456,10 +462,16 @@ private struct ValueActionDispatcher3<Value>: StatefulRule, AsyncAttribute where
         }
         let modifier = modifier
         let newValue = modifier.value
+        let isDetail = osuiDiagIsDetail()
+        let hadOld = oldValue != nil
         defer { oldValue = newValue }
+        if !hadOld && isDetail {
+            osuiDiagLog("onChange.init", "v3(\(Value.self)) detail=true", limit: 80)
+        }
         guard let oldValue, oldValue != newValue else {
             return
         }
+        osuiDiagLog("onChange.fire", "v3(\(Value.self)) detail=\(isDetail)", limit: 80)
         guard cycleDetector.dispatch(
             label: "onChange(of: \(Value.self)) action",
             isDebug: true

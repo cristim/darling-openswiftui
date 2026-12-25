@@ -40,6 +40,7 @@ class AttributeInvalidatingSubscriber<Upstream> where Upstream: Publisher {
     }
 
     private func invalidateAttribute() {
+        osuiDiagLog("combine.inval", "up=\(Upstream.self) detail=\(osuiDiagIsHostDetail(host)) main=\(isMainThreadOrMainQueue()) hostNil=\(host == nil)", limit: 60)
         let style: GraphMutation.Style
         if !isMainThreadOrMainQueue() {
             Log.runtimeIssues("Publishing changes from background threads is not allowed; make sure to publish values from the main thread (via operators like receive(on:)) on model updates.")

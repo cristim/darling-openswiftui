@@ -418,6 +418,9 @@ extension StaticBody: StatefulRule {
     typealias Value = Accessor.Body
 
     func updateValue() {
+        if osuiDiagIsDetail() {
+            osuiDiagLog("detail.body", "static \(Accessor.Container.self)", limit: 100)
+        }
         #if OPENSWIFTUI_DARLING_OBSERVATION
         withObservation(standardSlot: nil) {
             accessor.updateBody(of: container, changed: true)
@@ -511,9 +514,13 @@ extension DynamicBody: StatefulRule {
                     changed = true
                 }
             }
+            let willUpdate = changed || !hasValue || AnyAttribute.currentWasModified
+            if osuiDiagIsDetail() {
+                osuiDiagLog("detail.body", "dyn \(Accessor.Container.self) chg=\(changed) has=\(hasValue) mod=\(AnyAttribute.currentWasModified) upd=\(willUpdate)", limit: 100)
+            }
             accessor.updateBody(
                 of: container,
-                changed: changed || !hasValue || AnyAttribute.currentWasModified
+                changed: willUpdate
             )
         }
         #else
@@ -523,9 +530,13 @@ extension DynamicBody: StatefulRule {
                     changed = true
                 }
             }
+            let willUpdate = changed || !hasValue || AnyAttribute.currentWasModified
+            if osuiDiagIsDetail() {
+                osuiDiagLog("detail.body", "dyn \(Accessor.Container.self) chg=\(changed) has=\(hasValue) mod=\(AnyAttribute.currentWasModified) upd=\(willUpdate)", limit: 100)
+            }
             accessor.updateBody(
                 of: container,
-                changed: changed || !hasValue || AnyAttribute.currentWasModified
+                changed: willUpdate
             )
         }
         #endif

@@ -127,6 +127,9 @@ package struct AppearanceEffect: StatefulRule, RemovableAttribute {
         }
         isVisible = true
         let host = GraphHost.currentHost
+        if osuiDiagIsHostDetail(host) || !host.removedState.isEmpty {
+            osuiDiagLog("appear", "detail=\(osuiDiagIsHostDetail(host)) removed=\(host.removedState) hasAppear=\(lastValue?.appear != nil)", limit: 60)
+        }
         if !host.removedState.isEmpty, isLinkedOnOrAfter(.v6) {
             let weak = AnyWeakAttribute(AnyAttribute.current!)
             Update.enqueueAction {
@@ -168,12 +171,14 @@ package struct AppearanceEffect: StatefulRule, RemovableAttribute {
         }
         appearancePointer.pointee.isRemoved = true
         appearancePointer.pointee.disappeared()
+        osuiDiagLog("appear.willRemove", "attr=\(attribute)", limit: 40)
     }
 
     package static func didReinsert(attribute: AnyAttribute) {
         let appearancePointer = UnsafeMutableRawPointer(mutating: attribute.info.body)
             .assumingMemoryBound(to: AppearanceEffect.self)
         appearancePointer.pointee.isRemoved = false
+        osuiDiagLog("appear.didReinsert", "attr=\(attribute)", limit: 40)
         guard let nodeAttribute = appearancePointer.pointee.node.attribute else {
             return
         }

@@ -832,6 +832,9 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
         guard canAdvanceTimeAutomatically else {
             return
         }
+        if ObjectIdentifier(viewGraph) == osuiDiagDetailHost {
+            osuiDiagLog("detail.layout", "bounds=\(bounds.size) props=\(propertiesNeedingUpdate)", limit: 40)
+        }
         guard !checkForReentrantLayout() else {
             needsDeferredUpdate = true
             return
@@ -870,6 +873,9 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
     }
 
     func setRootView(_ view: Content, transaction: Transaction) {
+        if ObjectIdentifier(viewGraph) == osuiDiagDetailHost {
+            osuiDiagLog("detail.setRootView", "root=\(Content.self)", limit: 40)
+        }
         _rootView = view
         viewGraph.asyncTransaction(transaction) { [weak self] in
             guard let self else { return }

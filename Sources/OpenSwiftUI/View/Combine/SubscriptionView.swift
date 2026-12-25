@@ -86,10 +86,14 @@ public struct SubscriptionView<PublisherType, Content>: PrimitiveView, View wher
         typealias Value = Void
 
         mutating func updateValue() {
+            let isDetail = osuiDiagIsDetail()
+            osuiDiagLog("onReceive.sub", "pub=\(PublisherType.self) detail=\(isDetail)", limit: 60)
             actionBox.value = view.action
             let subscriber = ActionDispatcherSubscriber<PublisherType.Output>(
                 actionBox: actionBox,
-                combineIdentifier: CombineIdentifier()
+                combineIdentifier: CombineIdentifier(),
+                isDetail: isDetail,
+                publisherName: "\(PublisherType.self)"
             )
             subscriptionLifetime.subscribe(subscriber: subscriber, to: view.publisher)
         }
@@ -104,10 +108,14 @@ extension SubscriptionView: Sendable {}
 private struct ActionDispatcherSubscriber<V>: Subscriber, Cancellable  {
     var actionBox: MutableBox<(V) -> Void>
     var combineIdentifier: CombineIdentifier
+    var isDetail: Bool
+    var publisherName: String
 
-    init(actionBox: MutableBox<(V) -> Void>, combineIdentifier: CombineIdentifier) {
+    init(actionBox: MutableBox<(V) -> Void>, combineIdentifier: CombineIdentifier, isDetail: Bool, publisherName: String) {
         self.actionBox = actionBox
         self.combineIdentifier = combineIdentifier
+        self.isDetail = isDetail
+        self.publisherName = publisherName
     }
 
     typealias Input = V
@@ -115,6 +123,7 @@ private struct ActionDispatcherSubscriber<V>: Subscriber, Cancellable  {
     typealias Failure = Never
 
     func respond(to input: V) {
+        osuiDiagLog("onReceive.emit", "pub=\(publisherName) detail=\(isDetail) main=\(isMainThreadOrMainQueue())", limit: 60)
         if !isMainThreadOrMainQueue() {
             Log.runtimeIssues("Publishing changes from background threads is not allowed; make sure to publish values from the main thread (via operators like receive(on:)) on model updates.")
         }

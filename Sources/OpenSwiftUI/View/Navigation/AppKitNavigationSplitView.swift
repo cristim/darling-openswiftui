@@ -148,6 +148,8 @@ class AppKitSidePaneCoordinator: NSObject {
         // The hosts are made here, during the representable's update, which is what
         // connects them to its preference bridge.
         panes = contents.enumerated().map { NSHostingController(rootView: root($1, pane: $0)) }
+        let ids = panes.enumerated().map { "\($0)=\(ObjectIdentifier($1.host.viewGraph))" }.joined(separator: " ")
+        osuiDiagLog("split.makeView", "coord=\(type(of: self)) \(ids)", limit: 20)
         // The split view sizes the panes, not their content.
         panes.forEach { $0.sizingOptions = [] }
         // The controller sets the orientation only of a split view it made itself.
@@ -175,6 +177,11 @@ class AppKitSidePaneCoordinator: NSObject {
     }
 
     func update(contents: [AnyView], environment: EnvironmentValues, transaction: Transaction) {
+        let envMatches = panes.enumerated().map { idx, pane in
+            let same = pane.host.environmentOverride?.plist.isIdentical(to: environment.plist) ?? false
+            return "\(idx):sameEnv=\(same)"
+        }.joined(separator: " ")
+        osuiDiagLog("split.update", "coord=\(type(of: self)) \(envMatches)", limit: 40)
         for (index, content) in contents.enumerated() {
             panes[index].host.environmentOverride = environment
             panes[index].host.setRootView(root(content, pane: index), transaction: transaction)
@@ -256,9 +263,14 @@ final class AppKitSplitViewCoordinator: AppKitSidePaneCoordinator {
     private var visibility: Binding<NavigationSplitViewVisibility> = .constant(.all)
 
     func makeView(sidebar: AnyView, detail: AnyView, isSidebarCollapsed: Bool) -> NSView {
-        makeView(contents: [sidebar, detail], isSideCollapsed: isSidebarCollapsed) {
+        let view = makeView(contents: [sidebar, detail], isSideCollapsed: isSidebarCollapsed) {
             NSSplitViewItem(sidebarWithViewController: $0)
         }
+        if panes.count > 1 {
+            osuiDiagDetailHost = ObjectIdentifier(panes[1].host.viewGraph)
+            osuiDiagLog("split.detailHost", "detail=\(ObjectIdentifier(panes[1].host.viewGraph)) sidebar=\(ObjectIdentifier(panes[0].host.viewGraph))", limit: 10)
+        }
+        return view
     }
 
     func update(sidebar: AnyView, detail: AnyView, environment: EnvironmentValues, transaction: Transaction) {
