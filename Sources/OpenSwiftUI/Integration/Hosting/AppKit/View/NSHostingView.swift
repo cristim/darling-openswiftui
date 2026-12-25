@@ -431,6 +431,10 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
     // The part of initialization that follows the superclass's; the caller has begun an update, which ends here.
     private func finishInitialization() {
         initializeViewGraph()
+        // Connect before the first render: a later change rebuilds the graph.
+        if let bridge = RepresentableContextValues.current?.preferenceBridge {
+            viewGraph.preferenceBridge = bridge
+        }
         // TODO
         clipsToBounds = false
         // TODO

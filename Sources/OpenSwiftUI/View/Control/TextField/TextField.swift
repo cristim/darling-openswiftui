@@ -257,9 +257,13 @@ private struct FormatterText<V>: Projection {
 
     /// Nil for a text the formatter rejects or reads as something other than a `V`.
     func parse(_ text: String) -> V? {
+        #if canImport(Darwin)
         var object: AnyObject?
         guard formatter.getObjectValue(&object, for: text, errorDescription: nil) else { return nil }
         return object as? V
+        #else
+        return nil
+        #endif
     }
 }
 

@@ -25,6 +25,28 @@ import SFSymbols
 
 // MARK: - NamedImage
 
+#if !OPENSWIFTUI_LINK_COREUI
+package protocol NamedImageFallbackProvider {
+    func resolve(
+        provider: Image.NamedImageProvider,
+        pointSize: CGFloat,
+        weight: CGFloat,
+        in context: ImageResolutionContext
+    ) -> Image.Resolved?
+}
+
+private struct NamedImageFallbackProviderKey: EnvironmentKey {
+    static var defaultValue: (any NamedImageFallbackProvider)? { nil }
+}
+
+extension EnvironmentValues {
+    package var namedImageFallbackProvider: (any NamedImageFallbackProvider)? {
+        get { self[NamedImageFallbackProviderKey.self] }
+        set { self[NamedImageFallbackProviderKey.self] = newValue }
+    }
+}
+#endif
+
 package enum NamedImage {
 
     // MARK: - NamedImage.VectorKey
@@ -903,9 +925,29 @@ extension Image {
                     return resolveBitmap(key: key, info: info, in: context)
                 }
             }
-            #elseif OPENSWIFTUI_DARLING && os(macOS) && canImport(AppKit)
+            #else
+            #if OPENSWIFTUI_DARLING && os(macOS) && canImport(AppKit)
             if let resolved = resolveWithAppKit(in: context) {
                 return resolved
+            }
+            #endif
+            if let fallback = context.environment.namedImageFallbackProvider {
+                let traits = context.textStyle?.fontTraits(in: context.environment)
+                    ?? context.environment.effectiveSymbolFont.resolveTraits(in: context.environment)
+                var weight = traits.weight
+                if context.environment.legibilityWeight == .bold {
+                    #if canImport(CoreText)
+                    weight = CGFloat(CTFontGetAccessibilityBoldWeightOfWeight(weight))
+                    #endif
+                }
+                if let resolved = fallback.resolve(
+                    provider: self,
+                    pointSize: traits.pointSize,
+                    weight: weight,
+                    in: context
+                ) {
+                    return resolved
+                }
             }
             #endif
             return resolveError(in: context.environment)

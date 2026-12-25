@@ -56,7 +56,16 @@ package func _installStandardObservation<T>(
     let key = AnyWeakAttribute(attribute.identifier)
     let graphHost = attribute.identifier.graph.graphHost()
     let observations = graphHost.standardBodyObservations
-    let subgraph = attribute.identifier.subgraph2
+    // An attribute whose subgraph is gone or invalidated is being torn down and won't be updated again; an observer
+    // can't be added to an invalidated subgraph. Drop whatever the attribute tracked, in every slot.
+    guard let subgraph = attribute.identifier.subgraph2, subgraph.isValid else {
+        if let removed = observations.remove(for: key) {
+            for cancel in removed.cancels {
+                cancel()
+            }
+        }
+        return
+    }
 
     guard let accessList,
           let rawList = accessList.storage as? Observation.ObservationTracking._AccessList else {
@@ -65,13 +74,12 @@ package func _installStandardObservation<T>(
                 cancel()
             }
             if let observerID = cleared.observerIDToRemove {
-                subgraph?.removeObserver(observerID)
+                subgraph.removeObserver(observerID)
             }
         }
         return
     }
 
-    guard let subgraph else { return }
     let host = WeakUncheckedSendable(graphHost)
     let tracking = Observation.ObservationTracking(rawList)
     let cancel: @Sendable () -> Void = { tracking.cancel() }
