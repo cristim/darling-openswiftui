@@ -49,6 +49,7 @@ private func stackItemOrigins<Content: View>(
     let root = content(log)
         .coordinateSpace(name: stackSpaceName)
         .environment(\.layoutDirection, direction)
+    _ = NSApplication.shared
     let frame = CGRect(x: 0, y: 0, width: 200, height: 100)
     let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
