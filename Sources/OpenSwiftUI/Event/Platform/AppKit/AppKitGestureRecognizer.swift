@@ -64,6 +64,7 @@ class AppKitGestureRecognizer: NSGestureRecognizer {
         eventBridge?.reset(eventSource: self, resetForwardedEventDispatchers: false)
         lastState = nil
         lastInheritedPhase = nil
+        platformViewOwnsMouse = false
     }
 
     private func sendMouseEvent(_ event: NSEvent, phase: EventPhase, button: MouseEvent.Button) -> Bool {
@@ -113,7 +114,9 @@ class AppKitGestureRecognizer: NSGestureRecognizer {
     }
 
     override func mouseUp(with event: NSEvent) {
-        guard !platformViewOwnsMouse else { return }
+        let owned = platformViewOwnsMouse
+        platformViewOwnsMouse = false
+        guard !owned else { return }
         _ = sendMouseEvent(event, phase: .ended, button: .primary)
     }
 

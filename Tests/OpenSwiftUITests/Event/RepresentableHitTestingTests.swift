@@ -280,6 +280,28 @@ struct RepresentableHitTestingTests {
     }
 
     @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc))
+    func gestureRecognizerKeepsItsClick() throws {
+        struct RecognizerView: NSViewRepresentable {
+            func makeNSView(context: Context) -> NSView {
+                let view = NSView(frame: .zero)
+                view.addGestureRecognizer(NSClickGestureRecognizer(target: nil, action: nil))
+                return view
+            }
+            func updateNSView(_ view: NSView, context: Context) {}
+        }
+        try Semantics.v6.test {
+            let taps = TapCounter()
+            let content = RecognizerView()
+                .frame(width: 80, height: 40)
+                .onTapGesture { taps.count += 1 }
+            try withHitTestHost(content) { window, host in
+                try clickRecognizer(of: host, in: window, at: CGPoint(x: 40, y: 20))
+                #expect(taps.count == 0)
+            }
+        }
+    }
+
+    @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc))
     func responderNeedsUnifiedHitTesting() throws {
         let content = HitTestPlainRepresentable().frame(width: 40, height: 20)
         try Semantics.v5.test {

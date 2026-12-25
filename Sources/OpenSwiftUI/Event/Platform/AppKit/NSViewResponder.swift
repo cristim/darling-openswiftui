@@ -64,6 +64,9 @@ class NSViewResponder: PlatformViewResponderBase {
             if current is HostingViewProtocol || current is NSText {
                 return true
             }
+            if current.gestureRecognizers.contains(where: \.isEnabled) {
+                return true
+            }
             // Plain images and labels are controls that do nothing with a click.
             if let field = current as? NSTextField {
                 if field.isEditable || field.isSelectable || overridesMouseDown(field, NSTextField.self) {
