@@ -70,6 +70,7 @@ public import class Foundation.UserDefaults
 /// see <doc:Migrating-from-the-observable-object-protocol-to-the-observable-macro>.
 ///
 @available(OpenSwiftUI_v1_0, *)
+@frozen
 @propertyWrapper
 @dynamicMemberLookup
 public struct Binding<Value> {
@@ -80,8 +81,10 @@ public struct Binding<Value> {
     /// the binding value changes.
     public var transaction: Transaction
 
+    @usableFromInline
     package var location: AnyLocation<Value>
 
+    @usableFromInline
     package var _value: Value
 
     package init(value: Value, location: AnyLocation<Value>, transaction: Transaction) {
@@ -254,8 +257,7 @@ public struct Binding<Value> {
         )
     }
 
-    @usableFromInline
-    init(get: @escaping () -> Value, set: @escaping (Value, Transaction) -> Void) {
+    public init(get: @escaping () -> Value, set: @escaping (Value, Transaction) -> Void) {
         let location = FunctionalLocation(getValue: get, setValue: set)
         let box = LocationBox(location)
         self.init(value: get(), location: box)
@@ -332,6 +334,22 @@ public struct Binding<Value> {
         let location = FunctionalLocation(getValue: nonisolatedGet, setValue: nonisolatedSet)
         let box = LocationBox(location)
         self.init(value: nonisolatedGet(), location: box)
+    }
+
+    /// Creates a binding with closures that read and write the binding value,
+    /// applying a transaction when writing.
+    ///
+    /// This is the non-Sendable compatibility overload of the transaction
+    /// initializer above; it is the ABI that clients built against older SDKs
+    /// bind to.
+    @_disfavoredOverload
+    public init(
+        get: @escaping () -> Value,
+        set: @escaping (Value, Transaction) -> Void
+    ) {
+        let location = FunctionalLocation(getValue: get, setValue: set)
+        let box = LocationBox(location)
+        self.init(value: get(), location: box)
     }
     #endif
 
