@@ -1,6 +1,7 @@
 // Copyright (C) 2026 Lubos Dolezel
 
-// Apps build these values themselves, so the types are frozen and hold only the argument.
+// Apps build these values themselves, so the types are frozen.
+// GUESS: each holds only its argument.
 
 /// Places the modified view at an anchor inside its grid cell.
 @available(OpenSwiftUI_v4_0, *)
@@ -44,10 +45,13 @@ extension _GridUnsizedAxesModifier: Sendable {}
 
 /// Makes the modified view span several columns of its grid.
 @available(OpenSwiftUI_v4_0, *)
+@frozen
 public struct _GridCellSizeModifier: ViewModifier {
+    @usableFromInline
     var columns: Int
 
-    nonisolated init(columns: Int) {
+    @inlinable
+    nonisolated public init(columns: Int) {
         self.columns = columns
     }
 
