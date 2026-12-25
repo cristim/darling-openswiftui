@@ -56,7 +56,29 @@ public nonisolated struct ScrollView<Content: View>: View {
 
     @MainActor
     public var body: some View {
+        if #available(OpenSwiftUI_v4_0, *) {
+            ScrollBackgroundContainer(content: content, axes: axes, showsIndicators: showsIndicators)
+        } else {
+            AppKitScrollView(content: content, axes: axes, showsIndicators: showsIndicators)
+        }
+    }
+}
+
+@available(OpenSwiftUI_v4_0, *)
+private struct ScrollBackgroundContainer<Content: View>: View {
+    @Environment(\.scrollContentBackgroundVisibility) private var visibility
+    @Environment(\.scrollContentBackgroundStyle) private var backgroundStyle
+    var content: Content
+    var axes: Axis.Set
+    var showsIndicators: Bool
+
+    var body: some View {
         AppKitScrollView(content: content, axes: axes, showsIndicators: showsIndicators)
+            .background(alignment: .center) {
+                if visibility != .hidden, let backgroundStyle {
+                    Rectangle().fill(backgroundStyle)
+                }
+            }
     }
 }
 
@@ -106,6 +128,7 @@ private struct AppKitScrollView<Content: View>: NSViewRepresentable {
         if #available(OpenSwiftUI_v4_0, *) {
             let current = viewport.drawsBackground
             let visible = environment.scrollContentBackgroundVisibility == .visible
+                && environment.scrollContentBackgroundStyle == nil
             let configured = scrollBackgroundFlag(visible, matching: current)
             if current != configured {
                 viewport.drawsBackground = configured
@@ -193,13 +216,12 @@ private final class ScrollViewport<Content: View>: NSScrollView {
     }
 
     func viewportSize(width: CGFloat?, height: CGFloat?) -> CGSize {
-        let proposedWidth = width.flatMap { $0.isFinite ? $0 : nil }
-        let proposedHeight = height.flatMap { $0.isFinite ? $0 : nil }
-        let measured = measure(width: proposedWidth, height: proposedHeight)
-        return CGSize(
-            width: proposedWidth ?? measured.width,
-            height: proposedHeight ?? measured.height
+        let measured = measure(
+            width: width.flatMap { $0.isFinite ? $0 : nil },
+            height: height.flatMap { $0.isFinite ? $0 : nil }
         )
+        // An infinite proposal asks for the maximum size, which is unbounded.
+        return CGSize(width: width ?? measured.width, height: height ?? measured.height)
     }
 
     override func layout() {
