@@ -183,6 +183,76 @@ struct VSplitViewTests {
         #expect(panes.movingDivider(below: 0, by: 100) == [60, 30, 70])
         #expect(panes.movingDivider(below: 0, by: -100) == [10, 80, 70])
         #expect(panes.movingDivider(below: 1, by: -100) == [40, 30, 90])
+        let impossible = [
+            SplitPane(minimum: 60, maximum: 100, height: 40),
+            SplitPane(minimum: 60, maximum: 100, height: 40),
+        ]
+        #expect(impossible.movingDivider(below: 0, by: 10) == [40, 40])
+    }
+
+    @Test
+    func aDragAtTheSameLocationAfterAnInterruptedOneStartsFresh() throws {
+        let top = NSView(), bottom = NSView()
+        let fixture = Fixture(VSplitView {
+            Pane(view: top).frame(minHeight: 200)
+            Pane(view: bottom)
+        })
+        defer { fixture.window.close() }
+        // Clamped so the divider stays at 203.
+        try fixture.drag(from: 203, by: 40, interrupted: true)
+        #expect(fixture.frame(top).height == 200)
+        // A click at the exact same location must keep no weights.
+        try fixture.drag(from: 203, by: 0)
+        fixture.window.setContentSize(CGSize(width: 200, height: 607))
+        fixture.settle()
+        #expect(fixture.frame(top).height == 300)
+        #expect(fixture.frame(bottom).height == 300)
+    }
+
+    @Test
+    func aDragBackToStartRestoresStartingHeights() throws {
+        let top = NSView(), bottom = NSView()
+        let fixture = Fixture(VSplitView { Pane(view: top); Pane(view: bottom) })
+        defer { fixture.window.close() }
+        fixture.host.updateViewGraph { $0.instantiateIfNeeded() }
+        let recognizer = try #require(fixture.host.gestureRecognizers.first as? AppKitGestureRecognizer)
+        func event(_ type: NSEvent.EventType, _ y: CGFloat, _ number: Int) throws -> NSEvent {
+            try #require(NSEvent.mouseEvent(
+                with: type, location: fixture.host.convert(CGPoint(x: 100, y: y), to: nil), modifierFlags: [],
+                timestamp: 1 + Double(number) / 10, windowNumber: fixture.window.windowNumber, context: nil,
+                eventNumber: number, clickCount: 1, pressure: 1
+            ))
+        }
+        let down = try event(.leftMouseDown, 153, 1)
+        let moved = try event(.leftMouseDragged, 193, 2)
+        let back = try event(.leftMouseDragged, 153, 3)
+        let up = try event(.leftMouseUp, 153, 4)
+        Update.perform { recognizer.mouseDown(with: down) }
+        Update.perform { recognizer.mouseDragged(with: moved) }
+        fixture.settle()
+        #expect(fixture.frame(top).height == 190)
+        Update.perform { recognizer.mouseDragged(with: back) }
+        fixture.settle()
+        Update.perform { recognizer.mouseUp(with: up) }
+        fixture.settle()
+        #expect(fixture.frame(top).height == 150)
+        #expect(fixture.frame(bottom).height == 150)
+    }
+
+    @Test
+    func duplicatePaneIDsKeepAllDividers() {
+        let first = NSView(), second = NSView(), third = NSView()
+        let fixture = Fixture(VSplitView {
+            Pane(view: first).id("same")
+            Pane(view: second).id("same")
+            Pane(view: third).id("same")
+        })
+        defer { fixture.window.close() }
+        #expect(abs(fixture.frame(first).height - 97.67) < 1)
+        #expect(abs(fixture.frame(second).height - 97.67) < 1)
+        #expect(abs(fixture.frame(third).height - 97.67) < 1)
+        #expect(fixture.frame(second).minY - fixture.frame(first).maxY == 7)
+        #expect(fixture.frame(third).minY - fixture.frame(second).maxY == 7)
     }
 }
 #endif

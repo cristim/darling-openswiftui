@@ -29,11 +29,17 @@ private struct SplitRoot: _VariadicView.UnaryViewRoot {
     }
 }
 
+private struct PaneKey: Hashable {
+    let id: AnyHashable
+    let occurrence: Int
+}
+
 @available(OpenSwiftUI_v1_0, *)
 private struct SplitPanes: View {
     /// The heights of the last drag, by pane. Panes keep these proportions when the space changes.
-    @State private var weights: [AnyHashable: CGFloat] = [:]
+    @State private var weights: [PaneKey: CGFloat] = [:]
     @State private var tracker = SplitTracker()
+    @GestureState private var isDragging = false
     let children: _VariadicView.Children
 
     nonisolated init(children: _VariadicView.Children) {
@@ -41,37 +47,46 @@ private struct SplitPanes: View {
     }
 
     var body: some View {
-        let ids = children.map(\.id)
-        // A pane that was added after the drag gets the average height.
-        let average = weights.isEmpty ? 1 : weights.values.reduce(0, +) / CGFloat(weights.count)
-        let layout = SplitLayout(weights: ids.map { weights[$0] ?? average }, tracker: tracker)
-        _VariadicView.Tree(_LayoutRoot(layout)) {
-            ForEach(children) { child in
-                child
-                if child.id != ids.last {
-                    SplitDivider().gesture(drag(below: child.id, ids: ids))
+        var counts: [AnyHashable: Int] = [:]
+        let items: [(key: PaneKey, child: _VariadicView.Children.Element)] = children.map { child in
+            let occurrence = counts[child.id, default: 0]
+            counts[child.id] = occurrence + 1
+            return (PaneKey(id: child.id, occurrence: occurrence), child)
+        }
+        let keys = items.map(\.key)
+        // A pane that was added after the drag gets the average height of active panes.
+        let activeWeights = keys.compactMap { weights[$0] }
+        let average = activeWeights.isEmpty ? 1 : activeWeights.reduce(0, +) / CGFloat(activeWeights.count)
+        let layout = SplitLayout(weights: keys.map { weights[$0] ?? average }, tracker: tracker)
+        layout {
+            ForEach(Array(items.enumerated()), id: \.element.key) { offset, item in
+                item.child
+                if offset + 1 < items.count {
+                    SplitDivider().gesture(drag(below: offset, keys: keys))
                 }
             }
         }
     }
 
     // The divider moves under the pointer, so the distance is measured in global coordinates.
-    private func drag(below id: AnyHashable, ids: [AnyHashable]) -> some Gesture {
+    private func drag(below index: Int, keys: [PaneKey]) -> some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .global)
-            .onChanged { value in
-                // A cancelled drag never ends, so another start location means another drag.
-                if tracker.drag?.location != value.startLocation {
-                    tracker.drag = SplitDrag(location: value.startLocation, panes: tracker.panes)
+            .updating($isDragging) { _, active, _ in
+                if !active {
+                    tracker.drag = SplitDrag(panes: tracker.panes, keys: keys)
+                    active = true
                 }
+            }
+            .onChanged { value in
                 // A click keeps the weights; a drag back to its start must still restore the heights.
                 if value.translation.height != 0 {
                     tracker.drag?.moved = true
                 }
-                guard let drag = tracker.drag, drag.moved,
-                      let index = ids.firstIndex(of: id), drag.panes.count == ids.count
+                guard let drag = tracker.drag, drag.moved, drag.keys == keys,
+                      drag.panes.count == keys.count
                 else { return }
                 let heights = drag.panes.movingDivider(below: index, by: value.translation.height)
-                weights = Dictionary(zip(ids, heights), uniquingKeysWith: { first, _ in first })
+                weights = Dictionary(zip(keys, heights), uniquingKeysWith: { first, _ in first })
             }
             .onEnded { _ in tracker.drag = nil }
     }
@@ -85,8 +100,8 @@ private final class SplitTracker {
 
 /// The panes as they were when a drag started.
 private struct SplitDrag {
-    let location: CGPoint
     let panes: [SplitPane]
+    let keys: [PaneKey]
     var moved = false
 }
 
