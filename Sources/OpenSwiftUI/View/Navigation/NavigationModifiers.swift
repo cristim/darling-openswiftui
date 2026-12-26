@@ -24,6 +24,20 @@ extension View {
     }
 }
 
+// MARK: - navigationSubtitle
+
+@available(iOS 26.0, macCatalyst 14.0, macOS 11.0, *)
+@available(tvOS, unavailable)
+@available(watchOS, unavailable)
+@available(visionOS, unavailable)
+extension View {
+    /// The second line under the window's title, from a plain string.
+    @_disfavoredOverload
+    nonisolated public func navigationSubtitle<S>(_ subtitle: S) -> some View where S: StringProtocol {
+        preference(key: NavigationSubtitleKey.self, value: Text(subtitle))
+    }
+}
+
 // MARK: - navigationDestination
 
 /// A destination a `navigationDestination(for:destination:)` modifier registered for one data type.

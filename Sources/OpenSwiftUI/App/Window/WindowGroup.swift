@@ -237,6 +237,17 @@ public struct WindowGroup<Content>: Scene where Content: View {
     var presentationDataType: (Any.Type)?
     var decoder: ((Data) -> AnyHashable?)?
 
+    /// A group of windows that can be opened by name.
+    ///
+    /// - Parameters:
+    ///   - id: The name to give ``OpenWindowAction`` for a window of this group.
+    ///   - content: Builds what one window shows; it runs for every window.
+    // TODO: deprecated
+    nonisolated public init(id: String, @ViewBuilder content: () -> Content) {
+        self.id = id
+        self.content = .eager(content())
+    }
+
     /// Creates a window group.
     ///
     /// The window group uses the given view as a template to form the
@@ -247,6 +258,26 @@ public struct WindowGroup<Content>: Scene where Content: View {
     // TODO: deprecated
     nonisolated public init(@ViewBuilder content: () -> Content) {
         self.content = .eager(content())
+    }
+
+    /// A group in which every window shows one value of `type`.
+    ///
+    /// - Parameters:
+    ///   - id: The name of the group.
+    ///   - type: The kind of value a window is opened with.
+    ///   - content: Builds a window from a binding to its value; the binding holds
+    ///     `nil` in a window opened without one.
+    @available(OpenSwiftUI_v4_0, *)
+    @available(tvOS, unavailable)
+    @available(watchOS, unavailable)
+    nonisolated public init<D, C>(
+        id: String,
+        for type: D.Type,
+        @ViewBuilder content: @escaping (Binding<D?>) -> C
+    ) where Content == PresentedWindowContent<D, C>, D: Decodable & Encodable & Hashable, C: View {
+        self.id = id
+        self.presentationDataType = type
+        self.content = .eager(PresentedWindowContent(content: content))
     }
 
     public var body: some Scene {
