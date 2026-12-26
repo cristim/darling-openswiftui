@@ -3,9 +3,10 @@
 public import CoreGraphics
 public import OpenSwiftUICore
 
-/// A view that arranges its child views in a line that grows vertically.
+/// The vertical stack to use inside a scroll view: as large across as it is offered (width), with its content
+/// aligned in that space.
 ///
-/// The stack takes the whole proposed width and aligns its children in it.
+/// See <https://developer.apple.com/documentation/swiftui/lazyvstack>.
 ///
 /// Unlike Apple's, this stack creates all of its child views at once, as ``VStack`` does, so `onAppear` runs
 /// for every child, on screen or not.
@@ -15,13 +16,13 @@ public struct LazyVStack<Content: View>: View {
     private let spacing: CGFloat?
     private let content: Content
 
-    /// Creates a vertical stack.
+    /// A vertical stack of the views that `content` builds.
     ///
     /// - Parameters:
-    ///   - alignment: The guide for aligning the subviews in this stack.
-    ///   - spacing: The distance between adjacent subviews. If `nil`, a default distance is used.
+    ///   - alignment: Where a child narrower or shorter than the stack sits across it.
+    ///   - spacing: The gap between neighbours; `nil` leaves it to the layout.
     ///   - pinnedViews: Accepted and ignored: section headers and footers scroll with the content.
-    ///   - content: The content of the stack.
+    ///   - content: Builds the children.
     public init(
         alignment: HorizontalAlignment = .center,
         spacing: CGFloat? = nil,
@@ -43,9 +44,10 @@ public struct LazyVStack<Content: View>: View {
 @available(*, unavailable)
 extension LazyVStack: Sendable {}
 
-/// A view that arranges its child views in a line that grows horizontally.
+/// The horizontal stack to use inside a scroll view: as large across as it is offered (height), with its content
+/// aligned in that space.
 ///
-/// The stack takes the whole proposed height and aligns its children in it.
+/// See <https://developer.apple.com/documentation/swiftui/lazyhstack>.
 ///
 /// Unlike Apple's, this stack creates all of its child views at once, as ``HStack`` does, so `onAppear` runs
 /// for every child, on screen or not.
@@ -55,13 +57,13 @@ public struct LazyHStack<Content: View>: View {
     private let spacing: CGFloat?
     private let content: Content
 
-    /// Creates a horizontal stack.
+    /// A horizontal stack of the views that `content` builds.
     ///
     /// - Parameters:
-    ///   - alignment: The guide for aligning the subviews in this stack.
-    ///   - spacing: The distance between adjacent subviews. If `nil`, a default distance is used.
+    ///   - alignment: Where a child narrower or shorter than the stack sits across it.
+    ///   - spacing: The gap between neighbours; `nil` leaves it to the layout.
     ///   - pinnedViews: Accepted and ignored: section headers and footers scroll with the content.
-    ///   - content: The content of the stack.
+    ///   - content: Builds the children.
     public init(
         alignment: VerticalAlignment = .center,
         spacing: CGFloat? = nil,

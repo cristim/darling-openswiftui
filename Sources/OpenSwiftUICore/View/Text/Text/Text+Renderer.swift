@@ -136,17 +136,19 @@ extension Text {
 
 // MARK: - TextRenderer
 
-/// A value that can replace the default text view rendering behavior.
+/// Custom drawing for text, installed with `textRenderer(_:)`.
+///
+/// See <https://developer.apple.com/documentation/swiftui/textrenderer>.
 @available(OpenSwiftUI_v5_0, *)
 public protocol TextRenderer: Animatable {
-    /// Draws `layout` into `ctx`.
+    /// Paints the laid out lines of a text.
     func draw(layout: Text.Layout, in ctx: inout GraphicsContext)
 
-    /// Returns the size required to draw the text for `proposal`.
+    /// How large the drawing is when `proposal` is offered; the text's own size unless overridden.
     @available(OpenSwiftUI_v6_0, *)
     func sizeThatFits(proposal: ProposedViewSize, text: TextProxy) -> CGSize
 
-    /// The extra padding the renderer draws into around the text.
+    /// Room beyond the text's bounds that the drawing needs; none unless overridden.
     @available(OpenSwiftUI_v6_0, *)
     var displayPadding: EdgeInsets { get }
 }
@@ -209,7 +211,7 @@ private let lineDrawingIgnored: Void = Log.externalWarning(
 
 @available(OpenSwiftUI_v6_0, *)
 extension View {
-    /// Returns a view in which `renderer` draws the text views.
+    /// Gives the text inside this view a custom renderer. Darling does not call it yet.
     @_alwaysEmitIntoClient
     nonisolated public func textRenderer<T>(_ renderer: T) -> some View where T: TextRenderer {
         modifier(_TextRendererViewModifier(renderer: renderer))
@@ -617,7 +619,7 @@ extension Text.Layout {
 
 @available(OpenSwiftUI_v5_0, *)
 extension GraphicsContext {
-    /// Draws `line` into the graphics context. Not implemented: draws nothing.
+    /// Painting a single line is not implemented: this does nothing.
     public func draw(_ line: Text.Layout.Line, options: Text.Layout.DrawingOptions = .init()) {
         _ = lineDrawingIgnored
     }
