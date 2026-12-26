@@ -49,15 +49,15 @@ struct ShapeLayerHelper: ResolvedPaintVisitor {
         }
 
         #if canImport(QuartzCore)
-        // Darling: a gradient is drawn into an image that is the contents of the layer, clipped to the shape.
-        if let gradient = paint as? GradientPaint {
+        // Darling: a gradient or image paint is drawn into an image that is the contents of the layer, clipped to the shape.
+        if let drawable = paint as? any BitmapDrawablePaint {
             let local = origin == .zero ? self.path : self.path.applying(CGAffineTransform(translationX: -origin.x, y: -origin.y))
             layer.contentsScale = contentsScale
             layer.backgroundColor = nil
             layer.borderColor = nil
             layer.borderWidth = 0
             layer.cornerRadius = 0
-            layer.contents = gradient.makeImage(path: local.cgPath, bounds: paintBounds, size: self.path.boundingRect.size, scale: contentsScale)
+            layer.contents = drawable.makeImage(path: local.cgPath, bounds: paintBounds, size: self.path.boundingRect.size, scale: contentsScale)
             return
         }
         let color = (paint as? Color.Resolved)
@@ -131,6 +131,14 @@ struct ShapeLayerHelper: ResolvedPaintVisitor {
         #else
         _openSwiftUIPlatformUnimplementedWarning()
         #endif
+    }
+
+    /// `path` in the coordinates of a layer that occupies `layerBounds`.
+    static func layerPath(_ path: Path, in layerBounds: CGRect) -> Path {
+        guard layerBounds.origin != .zero else {
+            return path
+        }
+        return path.applying(CGAffineTransform(translationX: -layerBounds.origin.x, y: -layerBounds.origin.y))
     }
 
     static func makeLayerBounds(

@@ -22,17 +22,6 @@ public struct LinkButtonStyle: PrimitiveButtonStyle {
 @available(*, unavailable)
 extension LinkButtonStyle: Sendable {}
 
-private struct LinkButtonStyleKey: EnvironmentKey {
-    static var defaultValue: Bool { false }
-}
-
-extension EnvironmentValues {
-    var usesLinkButtonStyle: Bool {
-        get { self[LinkButtonStyleKey.self] }
-        set { self[LinkButtonStyleKey.self] = newValue }
-    }
-}
-
 struct LinkButtonSurface<Label: View>: View {
     let label: Label
     let action: () -> Void
