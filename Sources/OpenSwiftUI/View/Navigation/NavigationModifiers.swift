@@ -31,7 +31,7 @@ extension View {
 @available(watchOS, unavailable)
 @available(visionOS, unavailable)
 extension View {
-    /// Configures the view's subtitle for purposes of navigation, using a string.
+    /// The second line under the window's title, from a plain string.
     @_disfavoredOverload
     nonisolated public func navigationSubtitle<S>(_ subtitle: S) -> some View where S: StringProtocol {
         preference(key: NavigationSubtitleKey.self, value: Text(subtitle))

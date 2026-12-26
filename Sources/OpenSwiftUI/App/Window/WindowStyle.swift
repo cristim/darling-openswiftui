@@ -86,7 +86,7 @@ public protocol WindowToolbarStyle {
     associatedtype _Body: View
 }
 
-/// A window toolbar style in which the title and the toolbar share one row.
+/// Asks for the toolbar beside the title, in a single strip.
 ///
 /// Darling's AppKit stores the style but does not lay the toolbar out by it, so
 /// the only visible effect is that of `showsTitle`.
@@ -121,13 +121,13 @@ extension UnifiedWindowToolbarStyle: Sendable {}
 @available(watchOS, unavailable)
 @available(visionOS, unavailable)
 extension WindowToolbarStyle where Self == UnifiedWindowToolbarStyle {
-    /// A window toolbar style in which the title and the toolbar share one row.
+    /// Title and toolbar in a single strip.
     @_alwaysEmitIntoClient
     public static var unified: UnifiedWindowToolbarStyle {
         .init()
     }
 
-    /// A unified window toolbar style that shows or hides the window's title.
+    /// The same, saying whether the title is drawn.
     @_alwaysEmitIntoClient
     public static func unified(showsTitle: Bool) -> UnifiedWindowToolbarStyle {
         .init(showsTitle: showsTitle)

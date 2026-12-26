@@ -237,13 +237,11 @@ public struct WindowGroup<Content>: Scene where Content: View {
     var presentationDataType: (Any.Type)?
     var decoder: ((Data) -> AnyHashable?)?
 
-    /// Creates a window group with an identifier.
+    /// A group of windows that can be opened by name.
     ///
     /// - Parameters:
-    ///   - id: A string that uniquely identifies the window group. Pass it to
-    ///     ``OpenWindowAction`` to open a window of the group.
-    ///   - content: A closure that creates the content for each instance of
-    ///     the group.
+    ///   - id: The name to give ``OpenWindowAction`` for a window of this group.
+    ///   - content: Builds what one window shows; it runs for every window.
     // TODO: deprecated
     nonisolated public init(id: String, @ViewBuilder content: () -> Content) {
         self.id = id
@@ -262,14 +260,13 @@ public struct WindowGroup<Content>: Scene where Content: View {
         self.content = .eager(content())
     }
 
-    /// Creates a window group whose windows present a value of the given type.
+    /// A group in which every window shows one value of `type`.
     ///
     /// - Parameters:
-    ///   - id: A string that uniquely identifies the window group.
-    ///   - type: The type of the presented value.
-    ///   - content: A closure that creates the content of a window from a
-    ///     binding to its presented value, which is `nil` when the window
-    ///     presents none.
+    ///   - id: The name of the group.
+    ///   - type: The kind of value a window is opened with.
+    ///   - content: Builds a window from a binding to its value; the binding holds
+    ///     `nil` in a window opened without one.
     @available(OpenSwiftUI_v4_0, *)
     @available(tvOS, unavailable)
     @available(watchOS, unavailable)

@@ -23,7 +23,7 @@ public struct Menu<Label, Content>: View where Label: View, Content: View {
     @Environment(\.collectsMenuItems) private var collectsMenuItems
     @Environment(\.isEnabled) private var isEnabled
 
-    /// Creates a menu with a custom label.
+    /// A menu that opens from whatever `label` draws.
     nonisolated public init(@ViewBuilder content: () -> Content, @ViewBuilder label: () -> Label) {
         self.content = content()
         self.label = label()

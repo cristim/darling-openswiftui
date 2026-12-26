@@ -23,9 +23,9 @@ public import OpenSwiftUICore
 public struct Settings<Content>: Scene where Content: View {
     private let content: Content
 
-    /// Creates a scene that shows the settings of an app.
+    /// The settings scene of an app.
     ///
-    /// - Parameter content: The view to show in the settings window.
+    /// - Parameter content: Builds the settings shown in its window.
     nonisolated public init(@ViewBuilder content: () -> Content) {
         self.content = content()
     }

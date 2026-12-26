@@ -20,7 +20,7 @@ public import OpenSwiftUICore
 public struct OpenWindowAction {
     nonisolated init() {}
 
-    /// Opens a window of the scene with the given identifier.
+    /// Shows a window of the scene called `id`.
     @MainActor
     @preconcurrency
     public func callAsFunction(id: String) {
@@ -31,8 +31,8 @@ public struct OpenWindowAction {
         #endif
     }
 
-    /// Opens a window of the scene with the given identifier that presents a
-    /// value, or brings the window that already presents it to the front.
+    /// Shows the window of scene `id` that holds `value`; a new one is made only if
+    /// none holds it yet.
     @MainActor
     @preconcurrency
     public func callAsFunction<D>(id: String, value: D) where D: Decodable & Encodable & Hashable {
@@ -50,7 +50,7 @@ public struct OpenWindowAction {
 @available(tvOS, unavailable)
 @available(watchOS, unavailable)
 extension EnvironmentValues {
-    /// An action that presents a window.
+    /// What `openWindow` in the environment gives.
     public var openWindow: OpenWindowAction {
         OpenWindowAction()
     }

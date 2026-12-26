@@ -12,7 +12,7 @@ enum WindowLevelRole {
     case normal
 }
 
-/// The level of a window, which orders it relative to other windows.
+/// Where a window sits in front-to-back order.
 @available(OpenSwiftUI_v6_0, *)
 @available(iOS, unavailable)
 @available(tvOS, unavailable)
@@ -22,22 +22,22 @@ public struct WindowLevel: Sendable, Hashable {
     /// `nil` leaves the window's level alone.
     var role: WindowLevelRole?
 
-    /// The level a window has by default.
+    /// Whatever the window would get without asking.
     public static var automatic: WindowLevel {
         WindowLevel(role: nil)
     }
 
-    /// The level of the desktop, behind other windows.
+    /// Behind ordinary windows, with the desktop.
     public static var desktop: WindowLevel {
         WindowLevel(role: .desktop)
     }
 
-    /// A level in front of normal windows.
+    /// Stays above ordinary windows.
     public static var floating: WindowLevel {
         WindowLevel(role: .floating)
     }
 
-    /// The level of normal windows.
+    /// Among the ordinary windows.
     public static var normal: WindowLevel {
         WindowLevel(role: .normal)
     }
@@ -49,7 +49,7 @@ public struct WindowLevel: Sendable, Hashable {
 @available(watchOS, unavailable)
 @available(visionOS, unavailable)
 extension Scene {
-    /// Sets the level of windows created by this scene.
+    /// Places this scene's windows at `level`.
     nonisolated public func windowLevel(_ level: WindowLevel) -> some Scene {
         modifier(WindowDefaultsPropertyModifier(property: .level(level.role)))
     }
@@ -57,7 +57,7 @@ extension Scene {
 
 // MARK: - WindowInteractionBehavior
 
-/// Whether a window allows an interaction.
+/// A switch for one thing a user can do with a window.
 @available(OpenSwiftUI_v6_0, *)
 @available(iOS, unavailable)
 @available(tvOS, unavailable)
@@ -67,13 +67,13 @@ public struct WindowInteractionBehavior: Sendable {
     /// `nil` leaves the window as it is.
     var isEnabled: Bool?
 
-    /// The behavior a window has by default.
+    /// Whatever the window would do without asking.
     public static let automatic = WindowInteractionBehavior(isEnabled: nil)
 
-    /// The window allows the interaction.
+    /// The user can do it.
     public static let enabled = WindowInteractionBehavior(isEnabled: true)
 
-    /// The window does not allow the interaction.
+    /// The user cannot do it.
     public static let disabled = WindowInteractionBehavior(isEnabled: false)
 }
 
@@ -83,7 +83,7 @@ public struct WindowInteractionBehavior: Sendable {
 @available(watchOS, unavailable)
 @available(visionOS, unavailable)
 extension Scene {
-    /// Sets whether dragging the background of a window moves it.
+    /// Lets the user move these windows by dragging empty space in them, or not.
     nonisolated public func windowBackgroundDragBehavior(_ behavior: WindowInteractionBehavior) -> some Scene {
         modifier(WindowDefaultsPropertyModifier(property: .movableByBackground(behavior.isEnabled)))
     }

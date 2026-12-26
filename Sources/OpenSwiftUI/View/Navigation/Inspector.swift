@@ -23,7 +23,7 @@ extension View {
         AppKitInspector(content: self, inspector: content(), isPresented: isPresented)
     }
 
-    /// Sets a flexible, preferred width for the inspector containing this view.
+    /// The width limits of the inspector column that holds this view, and the width it starts at.
     nonisolated public func inspectorColumnWidth(
         min: CGFloat? = nil,
         ideal: CGFloat,

@@ -12,7 +12,7 @@ nonisolated public struct NavigationSplitView<Sidebar, Content, Detail>: View wh
     private var sidebar: Sidebar
     private var detail: Detail
 
-    /// Creates a two column navigation split view.
+    /// A sidebar and a detail column.
     public init(
         @ViewBuilder sidebar: () -> Sidebar,
         @ViewBuilder detail: () -> Detail
@@ -21,7 +21,7 @@ nonisolated public struct NavigationSplitView<Sidebar, Content, Detail>: View wh
         self.detail = detail()
     }
 
-    /// Creates a two column navigation split view whose sidebar visibility follows a binding.
+    /// The same, with a binding that shows and hides the sidebar.
     public init(
         columnVisibility: Binding<NavigationSplitViewVisibility>,
         @ViewBuilder sidebar: () -> Sidebar,

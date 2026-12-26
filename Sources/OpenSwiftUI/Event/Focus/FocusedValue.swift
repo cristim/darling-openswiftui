@@ -29,7 +29,7 @@ public struct FocusedValue<Value>: DynamicProperty {
     @usableFromInline
     internal var content: FocusedValue<Value>.Content
 
-    /// A new property wrapper for the given key path.
+    /// Reads the value stored under `keyPath`.
     public init(_ keyPath: KeyPath<FocusedValues, Value?>) {
         content = .keyPath(keyPath)
     }
@@ -79,13 +79,13 @@ public struct FocusedBinding<Value>: DynamicProperty {
     @usableFromInline
     internal var content: FocusedBinding<Value>.Content
 
-    /// A new property wrapper for the given key path.
+    /// Reads the binding stored under `keyPath`.
     public init(_ keyPath: KeyPath<FocusedValues, Binding<Value>?>) {
         content = .keyPath(keyPath)
     }
 
-    /// The unwrapped value of the published binding. Setting it does nothing
-    /// when no binding is published.
+    /// What the binding in scope holds; writes go through it, and are lost when
+    /// there is none.
     @inlinable
     public var wrappedValue: Value? {
         get {

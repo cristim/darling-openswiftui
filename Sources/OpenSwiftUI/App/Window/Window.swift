@@ -24,12 +24,12 @@ public struct Window<Content>: Scene where Content: View {
     private let id: String
     private let content: Content
 
-    /// Creates a window with a title and an identifier.
+    /// The window called `id`, titled by a text.
     ///
     /// - Parameters:
-    ///   - title: The title of the window.
-    ///   - id: A string that uniquely identifies the window.
-    ///   - content: The view to show in the window.
+    ///   - title: What the title bar says.
+    ///   - id: The name to open the window by.
+    ///   - content: Builds what the window shows.
     nonisolated public init(
         _ title: Text,
         id: String,
@@ -40,12 +40,12 @@ public struct Window<Content>: Scene where Content: View {
         self.content = content()
     }
 
-    /// Creates a window with a localized title and an identifier.
+    /// The window called `id`, with a title looked up in the localizations.
     ///
     /// - Parameters:
-    ///   - titleKey: The localization key of the window's title.
-    ///   - id: A string that uniquely identifies the window.
-    ///   - content: The view to show in the window.
+    ///   - titleKey: The key of the title bar text.
+    ///   - id: The name to open the window by.
+    ///   - content: Builds what the window shows.
     nonisolated public init(
         _ titleKey: LocalizedStringKey,
         id: String,
@@ -54,12 +54,12 @@ public struct Window<Content>: Scene where Content: View {
         self.init(Text(titleKey), id: id, content: content)
     }
 
-    /// Creates a window with a title string and an identifier.
+    /// The window called `id`, titled by a string as it is.
     ///
     /// - Parameters:
-    ///   - title: The title of the window.
-    ///   - id: A string that uniquely identifies the window.
-    ///   - content: The view to show in the window.
+    ///   - title: What the title bar says.
+    ///   - id: The name to open the window by.
+    ///   - content: Builds what the window shows.
     @_disfavoredOverload
     nonisolated public init<S>(
         _ title: S,
