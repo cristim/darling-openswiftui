@@ -19,12 +19,29 @@ struct SceneList {
 //        preconditionFailure("TODO")
 //    }
 
+    func windowGroup(id: String) -> SceneList.Item? {
+        items.first { item in
+            guard case .windowGroup = item.value else {
+                return false
+            }
+            return item.id == .string(id)
+        }
+    }
+
     func windowGroup(presenting: Any.Type) -> SceneList.Item? {
         preconditionFailure("TODO")
     }
 
     func windowGroup<A>(id: String?, presenting: A.Type) -> SceneList.Item? where A: Decodable, A: Encodable, A: Hashable {
-        _openSwiftUIUnimplementedFailure()
+        items.first { item in
+            guard case let .windowGroup(configuration) = item.value else {
+                return false
+            }
+            if let id, item.id != .string(id) {
+                return false
+            }
+            return configuration.presentationDataType == A.self
+        }
     }
 }
 
