@@ -1,6 +1,7 @@
 // Copyright (C) 2026 Lubos Dolezel
 
 #if os(macOS)
+@_spi(Private)
 public import OpenSwiftUICore
 import AppKit
 import Dispatch
@@ -42,6 +43,45 @@ extension EnvironmentValues {
     }
 }
 
+/// Whether a view is presented, and a way to dismiss it.
+@available(OpenSwiftUI_v1_0, *)
+public struct PresentationMode {
+    public internal(set) var isPresented: Bool
+
+    /// Dismisses the view if it is presented.
+    public mutating func dismiss() {
+        isPresented = false
+    }
+}
+
+@available(*, unavailable)
+extension PresentationMode: Sendable {}
+
+@available(OpenSwiftUI_v1_0, *)
+extension EnvironmentValues {
+    /// The presentation of the view that reads it. New code uses `isPresented` and `dismiss`.
+    public var presentationMode: Binding<PresentationMode> {
+        let isPresented = self[IsSheetPresentedKey.self]
+        guard #available(OpenSwiftUI_v3_0, *) else {
+            return .constant(PresentationMode(isPresented: isPresented))
+        }
+        let dismiss = self[SheetDismissKey.self]
+        return Binding(
+            get: { PresentationMode(isPresented: isPresented) },
+            set: { mode in
+                guard isPresented, !mode.isPresented else { return }
+                if Thread.isMainThread {
+                    MainActor.assumeIsolated { dismiss() }
+                } else {
+                    DispatchQueue.main.async {
+                        MainActor.assumeIsolated { dismiss() }
+                    }
+                }
+            }
+        )
+    }
+}
+
 @available(OpenSwiftUI_v3_0, *)
 private struct SheetDismissKey: EnvironmentKey {
     static let defaultValue = DismissAction(action: {})
@@ -67,6 +107,10 @@ nonisolated private struct SheetHost<Content: View>: NSViewRepresentable {
         self.content = content
     }
 
+    static func _modifyBridgedViewInputs(_ inputs: inout _ViewInputs) {
+        inputs.preferences.keys = PreferenceKeys()
+    }
+
     @MainActor
     func makeNSView(context: Context) -> Anchor {
         Anchor()
@@ -74,6 +118,8 @@ nonisolated private struct SheetHost<Content: View>: NSViewRepresentable {
 
     @MainActor
     func updateNSView(_ view: Anchor, context: Context) {
+        // A host gets this only later, and a change made until then must still reach the anchor.
+        context.environment.dependOnAllValues()
         let presented = isPresented.wrappedValue
         view.configuration = (self, context.environment, presented)
         view.scheduleUpdate()
@@ -203,11 +249,43 @@ nonisolated private struct SheetHost<Content: View>: NSViewRepresentable {
         }
 
         private func updateSheetSize() {
-            let ideal = controller.host.idealSize()
+            let ideal = preferredSize()
             guard ideal.width.isFinite, ideal.height.isFinite else { return }
             let size = NSSize(width: max(1, ideal.width), height: max(1, ideal.height))
             if sheet.contentView?.frame.size != size {
                 sheet.setContentSize(size)
+            }
+        }
+
+        private func preferredSize() -> CGSize {
+            let host = controller.host
+            guard #available(OpenSwiftUI_v6_0, *),
+                  let sizing = host.preferenceValue(PresentationSizingKey.self) else {
+                limitToContent(true)
+                return host.idealSize()
+            }
+            let root = PresentationSizingRoot { proposal in
+                host.sizeThatFits(_ProposedSize(width: proposal.width, height: proposal.height))
+            }
+            let proposed = sizing.proposedSize(for: root, context: PresentationSizingContext())
+            limitToContent(sizing is FittedPresentationSizing || (proposed.width == nil && proposed.height == nil))
+            // The sizing chooses what the content is offered, and the sheet takes the size of the content.
+            return root.sizeThatFits(proposed)
+        }
+
+        /// The largest size of a text is one long line, so a sheet with another width must not be cut to it.
+        private func limitToContent(_ limited: Bool) {
+            guard #available(OpenSwiftUI_v4_0, *) else { return }
+            let host = controller.host
+            guard host.sizingOptions.contains(.maxSize) != limited else { return }
+            if limited {
+                host.sizingOptions.insert(.maxSize)
+            } else {
+                host.sizingOptions.remove(.maxSize)
+                sheet.contentMaxSize = NSSize(
+                    width: CGFloat.greatestFiniteMagnitude,
+                    height: CGFloat.greatestFiniteMagnitude
+                )
             }
         }
 

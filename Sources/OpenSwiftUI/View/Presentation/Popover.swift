@@ -38,6 +38,39 @@ extension View {
     ) -> some View {
         popover(isPresented: isPresented, attachmentAnchor: attachmentAnchor, arrowEdge: arrowEdge ?? .top, content: content)
     }
+
+    /// Presents a popover for as long as `item` has a value. A value with another identity gets new content.
+    nonisolated public func popover<Item: Identifiable, Content: View>(
+        item: Binding<Item?>,
+        attachmentAnchor: PopoverAttachmentAnchor = .rect(.bounds),
+        arrowEdge: Edge,
+        @ViewBuilder content: @escaping (Item) -> Content
+    ) -> some View {
+        popover(isPresented: item.isPresent(), attachmentAnchor: attachmentAnchor, arrowEdge: arrowEdge) {
+            if let value = item.wrappedValue {
+                content(value).id(value.id)
+            }
+        }
+    }
+
+    nonisolated public func popover<Item: Identifiable, Content: View>(
+        item: Binding<Item?>,
+        attachmentAnchor: PopoverAttachmentAnchor = .rect(.bounds),
+        arrowEdge: Edge? = nil,
+        @ViewBuilder content: @escaping (Item) -> Content
+    ) -> some View {
+        popover(item: item, attachmentAnchor: attachmentAnchor, arrowEdge: arrowEdge ?? .top, content: content)
+    }
+}
+
+/// The root of the popover's own hosting view, where the preferences of the popover content arrive.
+private struct PopoverRoot<Content: View>: View {
+    var content: Content
+    var dismissDisabledChanged: (Bool) -> Void
+
+    var body: some View {
+        content.onPreferenceChange(InteractiveDismissDisabledKey.self, perform: dismissDisabledChanged)
+    }
 }
 
 @available(OpenSwiftUI_v1_0, *)
@@ -47,11 +80,17 @@ private struct PopoverHost<Content: View>: NSViewRepresentable {
     var edge: Edge
     var content: () -> Content
 
+    static func _modifyBridgedViewInputs(_ inputs: inout _ViewInputs) {
+        inputs.preferences.keys = PreferenceKeys()
+    }
+
     func makeNSView(context: Context) -> AnchorView {
         AnchorView()
     }
 
     func updateNSView(_ view: AnchorView, context: Context) {
+        // A host gets this only later, and a change made until then must still reach the anchor.
+        context.environment.dependOnAllValues()
         view.configuration = (self, context.environment)
         view.scheduleUpdate()
     }
@@ -64,7 +103,7 @@ private struct PopoverHost<Content: View>: NSViewRepresentable {
     final class AnchorView: NSView, NSPopoverDelegate {
         var configuration: (PopoverHost, EnvironmentValues)?
         private var popover: NSPopover?
-        private var controller: NSHostingController<Content>?
+        private var controller: NSHostingController<PopoverRoot<Content>>?
         private var position: CGRect?
         private var preferredEdge: NSRectEdge?
         private var updateScheduled = false
@@ -121,18 +160,23 @@ private struct PopoverHost<Content: View>: NSViewRepresentable {
                 return
             }
 
-            let hostedContent = configuration.content()
-            let controller: NSHostingController<Content>
             let popover: NSPopover
-            if let current = self.controller, let presentation = self.popover {
-                controller = current
-                controller.rootView = hostedContent
+            if let presentation = self.popover {
                 popover = presentation
             } else {
-                controller = NSHostingController(rootView: hostedContent)
                 popover = NSPopover()
                 popover.behavior = .transient
                 popover.delegate = self
+            }
+            let root = PopoverRoot(content: configuration.content()) { [weak popover] disabled in
+                popover?.behavior = disabled ? .applicationDefined : .transient
+            }
+            let controller: NSHostingController<PopoverRoot<Content>>
+            if let current = self.controller {
+                controller = current
+                controller.rootView = root
+            } else {
+                controller = NSHostingController(rootView: root)
                 popover.contentViewController = controller
                 self.controller = controller
                 self.popover = popover

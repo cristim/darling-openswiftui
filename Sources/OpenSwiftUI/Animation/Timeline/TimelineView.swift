@@ -443,8 +443,8 @@ extension TimelineView: View, PrimitiveView, UnaryView where Content: View {
                     cadence: .live
                 )
                 #endif
-                value = withObservation {
-                    $view.syncMainIfReferences { timelineView in
+                value = $view.syncMainIfReferences { timelineView in
+                    withObservation {
                         timelineView.content(unsafeBitCast(context, to: Context.self))
                     }
                 }
