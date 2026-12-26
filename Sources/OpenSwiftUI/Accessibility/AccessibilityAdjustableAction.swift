@@ -4,13 +4,6 @@
 
 import OpenSwiftUICore
 
-/// The direction in which an assistive technology changes the value of an element.
-@available(OpenSwiftUI_v1_0, *)
-public enum AccessibilityAdjustmentDirection: Sendable {
-    case increment
-    case decrement
-}
-
 @available(OpenSwiftUI_v1_0, *)
 extension View {
     /// Adds an action that changes the value of this view by one step.
