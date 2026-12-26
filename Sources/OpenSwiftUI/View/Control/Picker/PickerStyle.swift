@@ -163,7 +163,7 @@ extension PickerStyle where Self == InlinePickerStyle {
 }
 
 @available(OpenSwiftUI_v1_0, *)
-private struct PickerOption<Selection: Hashable>: Identifiable {
+private struct ResolvedPickerOption<Selection: Hashable>: Identifiable {
     var id: AnyHashable { view.id }
     var view: _VariadicView.Children.Element
     var value: Selection
@@ -171,15 +171,26 @@ private struct PickerOption<Selection: Hashable>: Identifiable {
 
 @available(OpenSwiftUI_v1_0, *)
 extension _VariadicView.Children {
-    fileprivate func pickerOptions<Selection: Hashable>(of _: Selection.Type) -> [PickerOption<Selection>] {
+    fileprivate func pickerOptions<Selection: Hashable>(of _: Selection.Type) -> [ResolvedPickerOption<Selection>] {
         compactMap { child in
+            guard !child[PickerFooterTraitKey.self] else { return nil }
             switch child[TagValueTraitKey<Selection>.self] {
             case let .tagged(value):
-                PickerOption(view: child, value: value)
+                return ResolvedPickerOption(view: child, value: value)
             case .untagged:
-                child.id(as: Selection.self).map { PickerOption(view: child, value: $0) }
+                return child.id(as: Selection.self).map { ResolvedPickerOption(view: child, value: $0) }
             }
         }
+    }
+}
+
+// GUESS: Apple's footer placement is not documented; it follows the options here.
+@available(OpenSwiftUI_v1_0, *)
+private struct PickerFooter: View {
+    var children: _VariadicView.Children
+
+    var body: some View {
+        ForEach(children.filter { $0[PickerFooterTraitKey.self] }) { $0 }
     }
 }
 
@@ -268,11 +279,12 @@ private struct ChoicePicker<Selection: Hashable>: View {
             }
             content()
                 .opacity(isEnabled ? 1 : 0.5)
+            PickerFooter(children: children)
         }
     }
 
     private func optionButton<Content: View>(
-        _ option: PickerOption<Selection>, selected: Bool, @ViewBuilder label: () -> Content
+        _ option: ResolvedPickerOption<Selection>, selected: Bool, @ViewBuilder label: () -> Content
     ) -> some View {
         Button {
             if isEnabled {
@@ -281,6 +293,8 @@ private struct ChoicePicker<Selection: Hashable>: View {
         } label: {
             label().contentShape(Rectangle())
         }
+        // Part of the picker, so no button style of the app applies.
+        .environment(\.buttonStyles, [])
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : [.isButton])
     }
 }
@@ -311,6 +325,7 @@ private struct MenuPicker<Selection: Hashable> {
 extension MenuPicker: View {
     var body: some View {
         let options = children.pickerOptions(of: Selection.self)
+        let hasFooter = children.contains { $0[PickerFooterTraitKey.self] }
         Button {
             isPresented.toggle()
         } label: {
@@ -322,9 +337,9 @@ extension MenuPicker: View {
                 Image(systemName: "chevron.down")
             }
         }
-        .disabled(options.isEmpty)
+        .disabled(options.isEmpty && !hasFooter)
         .overlay(alignment: .topLeading) {
-            if isEnabled && isPresented && !options.isEmpty {
+            if isEnabled && isPresented && (!options.isEmpty || hasFooter) {
                 GeometryReader { anchor in
                     VStack(alignment: .leading, spacing: 2) {
                         ForEach(options) { option in
@@ -338,7 +353,9 @@ extension MenuPicker: View {
                                     option.view
                                 }
                             }
+                            .environment(\.buttonStyles, [])
                         }
+                        PickerFooter(children: children)
                     }
                     .padding(4)
                     .fixedSize()

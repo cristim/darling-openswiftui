@@ -56,8 +56,29 @@ public nonisolated struct Table<Value, Rows: TableRowContent, Columns: TableColu
 where Value == Rows.TableRowValue, Value == Columns.TableRowValue {
     let rows: Rows
     let columns: Columns
-    let selection: Binding<Set<Value.ID>>?
+    let selection: ListSelection<Value.ID>
     let sorting: TableSorting?
+
+    public init<Data: RandomAccessCollection>(
+        _ data: Data,
+        @TableColumnBuilder<Value, Never> columns: () -> Columns
+    ) where Rows == TableForEachContent<Data>, Columns.TableRowValue == Data.Element {
+        self.rows = TableForEachContent(data: data)
+        self.columns = columns()
+        self.selection = .unselectable
+        self.sorting = nil
+    }
+
+    public init<Data: RandomAccessCollection>(
+        _ data: Data,
+        selection: Binding<Value.ID?>,
+        @TableColumnBuilder<Value, Never> columns: () -> Columns
+    ) where Rows == TableForEachContent<Data>, Columns.TableRowValue == Data.Element {
+        self.rows = TableForEachContent(data: data)
+        self.columns = columns()
+        self.selection = .optional(selection)
+        self.sorting = nil
+    }
 
     public init<Data: RandomAccessCollection>(
         _ data: Data,
@@ -66,7 +87,7 @@ where Value == Rows.TableRowValue, Value == Columns.TableRowValue {
     ) where Rows == TableForEachContent<Data>, Columns.TableRowValue == Data.Element {
         self.rows = TableForEachContent(data: data)
         self.columns = columns()
-        self.selection = selection
+        self.selection = .set(selection)
         self.sorting = nil
     }
 
@@ -77,7 +98,19 @@ where Value == Rows.TableRowValue, Value == Columns.TableRowValue {
     ) where Rows == TableForEachContent<Data>, Columns.TableRowValue == Data.Element, Data.Element == Sort.Compared {
         self.rows = TableForEachContent(data: data)
         self.columns = columns()
-        self.selection = nil
+        self.selection = .unselectable
+        self.sorting = TableSorting(sortOrder)
+    }
+
+    public init<Data: RandomAccessCollection, Sort: SortComparator>(
+        _ data: Data,
+        selection: Binding<Set<Value.ID>>,
+        sortOrder: Binding<[Sort]>,
+        @TableColumnBuilder<Value, Sort> columns: () -> Columns
+    ) where Rows == TableForEachContent<Data>, Columns.TableRowValue == Data.Element, Data.Element == Sort.Compared {
+        self.rows = TableForEachContent(data: data)
+        self.columns = columns()
+        self.selection = .set(selection)
         self.sorting = TableSorting(sortOrder)
     }
 
@@ -90,7 +123,7 @@ where Value == Rows.TableRowValue, Value == Columns.TableRowValue {
     ) where Columns.TableRowValue == Sort.Compared {
         self.rows = rows()
         self.columns = columns()
-        self.selection = selection
+        self.selection = .set(selection)
         self.sorting = TableSorting(sortOrder)
     }
 
@@ -141,15 +174,16 @@ private struct TableContent<Value: Identifiable>: View {
 
     let rows: [_TableRowDescription<Value>]
     let columns: [_TableColumnDescription<Value>]
-    let selection: Binding<Set<Value.ID>>?
+    let selection: ListSelection<Value.ID>
     let sorting: TableSorting?
 
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.listAlternatesRows) private var alternatesRows
+    @Environment(\.insetTableStyle) private var style
     @State private var resizedWidths: [Int: CGFloat] = [:]
     @GestureState private var drag: ColumnDrag? = nil
 
-    init(rows: [_TableRowDescription<Value>], columns: [_TableColumnDescription<Value>], selection: Binding<Set<Value.ID>>?, sorting: TableSorting?) {
+    init(rows: [_TableRowDescription<Value>], columns: [_TableColumnDescription<Value>], selection: ListSelection<Value.ID>, sorting: TableSorting?) {
         self.rows = rows
         self.columns = columns
         self.selection = selection
@@ -159,7 +193,8 @@ private struct TableContent<Value: Identifiable>: View {
     var body: some View {
         GeometryReader { geometry in
             let limits = columns.map(\.width)
-            let baseWidths = TableColumnWidth.widths(limits, resized: resizedWidths, available: geometry.size.width)
+            let appearance = TableAppearance(style: style, alternatingRows: alternatesRows)
+            let baseWidths = appearance.columnWidths(limits, resized: resizedWidths, available: geometry.size.width)
             let widths = displayedWidths(baseWidths)
             ScrollView(.horizontal) {
                 VStack(alignment: .leading, spacing: 0) {
@@ -168,28 +203,29 @@ private struct TableContent<Value: Identifiable>: View {
                             header(index, width: widths[index], originalWidth: baseWidths[index])
                         }
                     }
+                    .padding(.horizontal, appearance.horizontalInset)
                     Divider()
-                    List(selection: selection) {
-                        ForEach(rows) { row in
-                            HStack(spacing: 0) {
-                                ForEach(columns.indices, id: \.self) { index in
-                                    let column = columns[index]
-                                    column.makeCell(row.value)
-                                        .frame(width: widths[index], alignment: column.alignment)
-                                        .clipped()
-                                }
+                    List(selection: selection, content: ForEach(rows) { row in
+                        HStack(spacing: 0) {
+                            ForEach(columns.indices, id: \.self) { index in
+                                let column = columns[index]
+                                column.makeCell(row.value)
+                                    .frame(width: widths[index], alignment: column.alignment)
+                                    .clipped()
                             }
-                            // GUESS: the hovered area is the row's cells, not any inset the list adds around them.
-                            .modifier(TableRowHover(action: row.onHover))
-                            .tag(row.value.id)
                         }
-                    }
-                    .environment(\.appKitListStyle, .automatic)
-                    .environment(\.listAlternatesRows, alternatesRows ?? true)
+                        // GUESS: the hovered area is the row's cells, not any inset the list adds around them.
+                        .modifier(TableRowHover(action: row.onHover))
+                        .tag(row.value.id)
+                    })
+                    .environment(\.appKitListStyle, style == nil ? .automatic : AppKitListStyle(InsetListStyle()))
+                    .environment(\.listAlternatesRows, appearance.alternatesRows)
                 }
-                .frame(width: widths.reduce(0, +), height: geometry.size.height, alignment: .topLeading)
+                .frame(width: widths.reduce(0, +) + 2 * appearance.horizontalInset, height: geometry.size.height, alignment: .topLeading)
             }
         }
+        // Dragged widths are kept by column position.
+        .onChange(of: columns.count) { resizedWidths = [:] }
     }
 
     private func displayedWidths(_ initial: [CGFloat]) -> [CGFloat] {

@@ -5,6 +5,7 @@
 import OpenSwiftUICore
 import Testing
 
+@available(OpenSwiftUI_v7_0, *)
 struct SymbolVariableValueModeTests {
     @Test
     func environmentKeepsTheModeThatWasSet() {
