@@ -25,6 +25,20 @@ private struct RemovableRows: View {
     }
 }
 
+private struct ImmediateRemovableRows: View {
+    @State private var rows = Array(0 ..< 100)
+    let capture: ScrollCapture
+
+    var body: some View {
+        let _ = capture.onAction {
+            rows.removeAll { $0 == 50 }
+        }
+        VStack(spacing: 0) {
+            ForEach(rows, id: \.self) { _ in ScrollTestRow() }
+        }
+    }
+}
+
 private struct LateScrollView: View {
     @State private var isShown = false
     let capture: ScrollCapture
@@ -123,6 +137,24 @@ struct ScrollViewLookupTests {
             capture.proxy?.scrollTo(50, anchor: .top)
             try await settleScrollViews()
             #expect(views()[0].contentView.bounds.origin.y == 0)
+        }
+    }
+
+    @Test
+    func removingRowPreservesOffsetWithoutIndicators() async throws {
+        let capture = ScrollCapture()
+        let content = ScrollViewReader { proxy in
+            capture(proxy, ScrollView(showsIndicators: false) { ImmediateRemovableRows(capture: capture) })
+        }
+        try await withViewports(content) { views in
+            capture.proxy?.scrollTo(10, anchor: .top)
+            try await settleScrollViews()
+            #expect(views()[0].contentView.bounds.origin.y == 200)
+            capture.action()
+            capture.proxy?.scrollTo(50, anchor: .top)
+            try await settleScrollViews()
+            #expect(views()[0].contentView.subviews.first?.frame.height == 1980)
+            #expect(views()[0].contentView.bounds.origin.y == 200)
         }
     }
 
