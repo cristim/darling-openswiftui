@@ -233,7 +233,7 @@ private class AnchorValueBox<T>: AnchorValueBoxBase<T.AnchorValue>, @unchecked S
 
     override func convert(to transform: ViewTransform) -> T.AnchorValue {
         var value = value
-        value.convert(to: .global, transform: transform)
+        value.convert(from: .global, transform: transform)
         return value
     }
 
@@ -252,6 +252,41 @@ private class AnchorValueBox<T>: AnchorValueBoxBase<T.AnchorValue>, @unchecked S
 extension Anchor.Source {
     package init<A>(anchor value: A) where Value == A.AnchorValue, A: AnchorProtocol {
         self.init(box: AnchorBox(value: value))
+    }
+}
+
+// MARK: - ConstantAnchorValueBox
+
+/// The box of an anchor whose value is already expressed in the coordinate space it will be resolved in.
+private final class ConstantAnchorValueBox<T>: AnchorValueBoxBase<T>, @unchecked Sendable {
+    let value: T
+
+    init(value: T) {
+        self.value = value
+    }
+
+    override var defaultValue: T {
+        value
+    }
+
+    override func convert(to transform: ViewTransform) -> T {
+        value
+    }
+
+    override func isEqual(to other: AnchorValueBoxBase<T>) -> Bool {
+        other === self
+    }
+
+    override func hash(into hasher: inout Hasher) {
+        hasher.combine(ObjectIdentifier(self))
+    }
+}
+
+extension Anchor {
+    /// An anchor that resolves to `value` in any geometry, for a container that hands out positions in its own
+    /// coordinate space to views which cover it (the plot area of a chart, for its overlays).
+    package init(fixed value: Value) {
+        self.init(box: ConstantAnchorValueBox(value: value))
     }
 }
 

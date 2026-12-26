@@ -132,6 +132,22 @@ extension PlatformViewRepresentable {
         buffer.traceMountedProperties(to: view, fields: fields)
         // TODO
         var outputs = PlatformViewChild<Self>.Value.makeDebuggableView(view: .init(child), inputs: inputs)
+        // A child host's responders are in its own coordinate space, so they stay unbridged.
+        var bridgedInputs = inputs
+        bridgedInputs.preferences.requiresViewResponders = false
+        // Each nested host exposes its own accessibility elements.
+        bridgedInputs.preferences.remove(AccessibilityAttachment.Key.self)
+        bridgedInputs.preferences.hostKeys = Attribute(
+            NestedHostPreferenceKeys(keys: inputs.preferences.hostKeys)
+        )
+        // A nested host is a new layout root: its container's layout does not apply.
+        bridgedInputs.implicitRootType = _VStackLayout.self
+        bridgedInputs.dynamicStackOrientation = OptionalAttribute()
+        bridgedInputs.resetMatchedGeometryScope()
+        // Last, so a representable can override the resets. One hosting nothing bridged
+        // must drop the keys, or its default values join the reduction.
+        Self.modifyBridgedViewInputs(&bridgedInputs)
+        bridge.wrapOutputs(&outputs.preferences, inputs: bridgedInputs)
         // TODO
         return outputs
         #else
@@ -162,6 +178,18 @@ extension PlatformViewRepresentable where PlatformViewProvider: PlatformViewCont
     static var isViewController: Bool { true }
 }
 
+// MARK: - NestedHostPreferenceKeys
+
+private struct NestedHostPreferenceKeys: Rule, AsyncAttribute {
+    @Attribute var keys: PreferenceKeys
+
+    var value: PreferenceKeys {
+        var result = keys
+        result.remove(AccessibilityAttachment.Key.self)
+        return result
+    }
+}
+
 // MARK: - PlatformViewChild
 
 struct PlatformViewChild<Content: PlatformViewRepresentable>: StatefulRule {
@@ -180,6 +208,10 @@ struct PlatformViewChild<Content: PlatformViewRepresentable>: StatefulRule {
     var coordinator: Content.Coordinator?
     var platformView: PlatformViewHost<Content>?
     var resetSeed: UInt32
+    #if OPENSWIFTUI_DARLING_OBSERVATION
+    // Standard observation cancels both slots on any change, so keep makeViewProvider's accesses until reset.
+    private var makeStandardAccesses: StandardObservationAccessList?
+    #endif
     let tracker: PropertyList.Tracker
 
     init(
@@ -214,6 +246,9 @@ struct PlatformViewChild<Content: PlatformViewRepresentable>: StatefulRule {
         self.coordinator = coordinator
         self.platformView = platformView
         self.resetSeed = resetSeed
+        #if OPENSWIFTUI_DARLING_OBSERVATION
+        self.makeStandardAccesses = nil
+        #endif
         self.tracker = .init()
     }
 
@@ -294,6 +329,23 @@ struct PlatformViewChild<Content: PlatformViewRepresentable>: StatefulRule {
                     environmentStorage: .eager(env)
                 )
                 let host = ViewGraph.viewRendererHost
+                #if OPENSWIFTUI_DARLING_OBSERVATION
+                let (hostView, accesses): (PlatformViewHost<Content>, StandardObservationAccessList?) = _withObservationCollectingStandard(attribute: attribute) {
+                    Graph.withoutUpdate {
+                        context.values.asCurrent {
+                            PlatformViewHost(
+                                view.makeViewProvider(context: context),
+                                host: host,
+                                environment: env.removingTracker(),
+                                viewPhase: phase,
+                                importer: importer
+                            )
+                        }
+                    }
+                }
+                platformView = hostView
+                makeStandardAccesses = accesses
+                #else
                 platformView = withObservation {
                     Graph.withoutUpdate {
                         context.values.asCurrent {
@@ -307,11 +359,39 @@ struct PlatformViewChild<Content: PlatformViewRepresentable>: StatefulRule {
                         }
                     }
                 }
+                #endif
             }
             guard changed else {
                 return
             }
             let host = ViewGraph.viewRendererHost
+            #if OPENSWIFTUI_DARLING_OBSERVATION
+            withObservation(standardSlot: .body) {
+                Graph.withoutUpdate {
+                    guard let provider = representedViewProvider else {
+                        return
+                    }
+                    if let host {
+                        Update.ensure {
+                            host.performExternalUpdate {
+                                context.values.asCurrent {
+                                    view.updateViewProvider(provider, context: context)
+                                }
+                            }
+                        }
+                    } else {
+                        context.values.asCurrent {
+                            view.updateViewProvider(provider, context: context)
+                        }
+                    }
+                }
+            }
+            _installStandardObservation(
+                accessList: makeStandardAccesses,
+                attribute: attribute,
+                slot: .properties
+            )
+            #else
             withObservation {
                 Graph.withoutUpdate {
                     guard let provider = representedViewProvider else {
@@ -332,6 +412,7 @@ struct PlatformViewChild<Content: PlatformViewRepresentable>: StatefulRule {
                     }
                 }
             }
+            #endif
             value = ViewLeafView(
                 content: view,
                 platformView: platformView!,
@@ -367,6 +448,9 @@ extension PlatformViewChild: ObservedAttribute {
     private mutating func reset() {
         coordinator = nil
         platformView = nil
+        #if OPENSWIFTUI_DARLING_OBSERVATION
+        makeStandardAccesses = nil
+        #endif
     }
 }
 
@@ -544,9 +628,57 @@ struct ViewLeafView<Content>: PrimitiveView, UnaryView where Content: PlatformVi
                 )
             )
         }
+        #if os(macOS)
+        // Before unified hit testing, AppKit hit tests walk the responders, so a
+        // new one would change what they find.
+        if inputs.preferences.requiresViewResponders, UnifiedHitTestingFeature.isEnabled {
+            outputs.preferences.viewResponders = Attribute(
+                PlatformViewResponderFilter(
+                    view: view.value,
+                    size: inputs.animatedSize(),
+                    position: inputs.animatedPosition(),
+                    transform: inputs.transform,
+                    responder: PlatformViewResponder()
+                )
+            )
+        }
+        #endif
         return outputs
     }
 }
+
+// MARK: - PlatformViewResponderFilter
+
+#if os(macOS)
+private struct PlatformViewResponderFilter<Content>: StatefulRule where Content: PlatformViewRepresentable {
+    @Attribute var view: ViewLeafView<Content>
+    @Attribute var size: ViewSize
+    @Attribute var position: ViewOrigin
+    @Attribute var transform: ViewTransform
+    let responder: PlatformViewResponder
+
+    typealias Value = [ViewResponder]
+
+    mutating func updateValue() {
+        let (view, viewChanged) = $view.changedValue()
+        if viewChanged {
+            responder.hostView = view.platformView
+            responder.representedView = Content.platformView(for: view.representedViewProvider)
+            view.platformView.responder = responder
+        }
+        responder.helper.update(
+            data: (TrivialContentResponder(), false),
+            size: $size.changedValue(),
+            position: $position.changedValue(),
+            transform: $transform.changedValue(),
+            parent: responder
+        )
+        if !hasValue {
+            value = [responder]
+        }
+    }
+}
+#endif
 
 // MARK: - ViewLeafView + PlatformViewFactory
 

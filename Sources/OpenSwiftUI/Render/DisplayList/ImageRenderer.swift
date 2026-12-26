@@ -3,6 +3,7 @@
 #if os(macOS) && OPENSWIFTUI_DARLING
 import CoreFoundation
 public import CoreGraphics
+@_spi(ForOpenSwiftUIOnly)
 public import OpenSwiftUICore
 #if OPENSWIFTUI_OPENCOMBINE
 public import OpenCombine

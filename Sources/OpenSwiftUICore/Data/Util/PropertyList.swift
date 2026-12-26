@@ -496,9 +496,6 @@ private func compareLists(
     guard lhsElement !== rhsElement else {
         return true
     }
-    guard lhsElement.matches(rhsElement, ignoredTypes: &ignoredTypes) else {
-        return false
-    }
     var currentLhsElement = lhsElement
     var currentRhsElement = rhsElement
     repeat {
@@ -509,6 +506,9 @@ private func compareLists(
                 return false
             }
         } else if lhsBefore != nil || rhsBefore != nil {
+            return false
+        }
+        guard currentLhsElement.matches(currentRhsElement, ignoredTypes: &ignoredTypes) else {
             return false
         }
         let lhsAfter = currentLhsElement.after
@@ -697,6 +697,15 @@ extension PropertyList {
                 continue
             }
             return false
+        }
+
+        /// Records that values were read that the tracker cannot know about.
+        ///
+        /// Every PropertyList then counts as different until the tracker is reset.
+        final package func addUnrecordedDependencies() {
+            $data.access { data in
+                data.unrecordedDependencies = true
+            }
         }
 
         /// Combines the tracked values from another Tracker into this one.

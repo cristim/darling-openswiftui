@@ -51,7 +51,7 @@ private final class AccessibilityPressElement: NSAccessibilityElement {
 @available(tvOS, unavailable)
 @available(watchOS, unavailable)
 @available(visionOS, unavailable)
-open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Content: View {
+open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeViewDebugDataProvider where Content: View {
     open override func accessibilityChildren() -> [Any]? {
         let platformChildren = super.accessibilityChildren()
         guard let window else { return platformChildren }
@@ -214,20 +214,35 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
         get { configuredSceneBridgingOptions ?? (window?.contentView === self ? .all : []) }
         set {
             configuredSceneBridgingOptions = newValue
-            scheduleToolbarRefresh()
+            scheduleWindowRefresh()
         }
     }
 
     private var configuredSceneBridgingOptions: NSHostingSceneBridgingOptions?
     private var appKitToolbarBridge: AppKitToolbarBridge?
     private var observesToolbarPreference = false
-    private var toolbarRefreshPending = false
+    private var appKitTitleBridge: AppKitTitleBridge?
+    private var observesTitlePreference = false
+    private var windowRefreshPending = false
 
     private var _rootView: Content
 
     package final let viewGraph: ViewGraph
 
     package let eventBindingManager = EventBindingManager()
+
+    private var interpretingKeyEvent = false
+
+    private var handledKeyEvent = false
+
+    private var currentResponderCommands = ResponderCommandsKey.defaultValue
+
+    private lazy var _forwardingTarget = _TSHostingViewInvocationTarget { [weak self] selector in
+        if let action = self?.responderAction(for: selector) {
+            self?.handledKeyEvent = true
+            action.perform()
+        }
+    }
 
     private var hitTestEventMonitor: Any?
 
@@ -431,12 +446,18 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
     // The part of initialization that follows the superclass's; the caller has begun an update, which ends here.
     private func finishInitialization() {
         initializeViewGraph()
+        viewGraph.append(feature: FocusedValuesFeature(graph: viewGraph))
+        // Connect before the first render: a later change rebuilds the graph.
+        if let bridge = RepresentableContextValues.current?.preferenceBridge {
+            viewGraph.preferenceBridge = bridge
+        }
         // TODO
         clipsToBounds = false
         // TODO
         wantsLayer = true
         // TODO
         renderer.host = self
+        viewGraph.addPreference(ResponderCommandsKey.self)
         eventBindingManager.host = self
         if GestureRecognizerBasedEvents.isEnabled {
             eventBindingManager.delegate = eventBridge
@@ -507,6 +528,8 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
 
     private var isUpdatingConstraints = false
 
+    private var isSettingFrameSize = false
+
     private var isCreatingEnvironment = false
 
     private static var _presentationTime: Double {
@@ -559,6 +582,8 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
         let oldSize = frame.size
         super.setFrameSize(newSize)
         if oldSize != newSize {
+            isSettingFrameSize = true
+            defer { isSettingFrameSize = false }
             invalidateProperties([.size, .containerSize], mayDeferUpdate: false)
         }
     }
@@ -568,6 +593,7 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
         if oldWindow !== newWindow {
             MainActor.assumeIsolated {
                 appKitToolbarBridge?.detach()
+                appKitTitleBridge?.detach()
             }
         }
         let center = NotificationCenter.default
@@ -614,6 +640,15 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
         }
     }
 
+    // With the focus outside the columns the responder chain passes no split view controller.
+    // Only the content view looks, so that a nested host does not answer for the window.
+    open override func supplementalTarget(forAction action: Selector, sender: Any?) -> Any? {
+        if window?.contentView === self, let target = sidebarTarget(forAction: action, in: self) {
+            return target
+        }
+        return super.supplementalTarget(forAction: action, sender: sender)
+    }
+
     open override func viewDidMoveToWindow() {
         Update.begin()
         // TODO: delegate handling
@@ -633,19 +668,70 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
         // TODO: initialInheritedEnvironment / inferredGraphTraits
         super.viewDidMoveToWindow()
         Update.end()
-        scheduleToolbarRefresh()
-    }
-
-    private func scheduleToolbarRefresh() {
-        guard !toolbarRefreshPending else { return }
-        toolbarRefreshPending = true
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            self.toolbarRefreshPending = false
-            if #available(OpenSwiftUI_v2_0, *) {
-                self.refreshToolbar()
+        if window != nil {
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                MainActor.assumeIsolated {
+                    AppWindowsController.shared?.giveFocusedValues(to: self)
+                }
             }
         }
+        scheduleWindowRefresh()
+    }
+
+    private func scheduleWindowRefresh() {
+        guard !windowRefreshPending else { return }
+        windowRefreshPending = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.windowRefreshPending = false
+            if #available(OpenSwiftUI_v2_0, *) {
+                self.refreshToolbar()
+                self.refreshTitle()
+            }
+        }
+    }
+
+    @available(OpenSwiftUI_v2_0, *)
+    @MainActor
+    private func refreshTitle() {
+        let options = sceneBridgingOptions
+        let enabled = options.contains(.all) || options.contains(.title)
+        let shouldObserve = enabled && window != nil
+        if shouldObserve != observesTitlePreference {
+            observesTitlePreference = shouldObserve
+            Update.ensure {
+                if shouldObserve {
+                    viewGraph.addPreference(NavigationTitleKey.self)
+                    viewGraph.addPreference(NavigationSubtitleKey.self)
+                } else {
+                    viewGraph.removePreference(NavigationTitleKey.self)
+                    viewGraph.removePreference(NavigationSubtitleKey.self)
+                }
+            }
+        }
+        guard let window, shouldObserve else {
+            appKitTitleBridge?.detach()
+            return
+        }
+        let (storage, subtitle, environment) = Update.ensure {
+            updateGraph()
+            let values = viewGraph.preferenceValues()
+            return (
+                values[NavigationTitleKey.self].value,
+                values[NavigationSubtitleKey.self].value,
+                viewGraph.environment
+            )
+        }
+        if appKitTitleBridge == nil, storage != nil || subtitle != nil {
+            appKitTitleBridge = AppKitTitleBridge()
+        }
+        appKitTitleBridge?.update(
+            title: storage?.title?.resolveString(in: environment),
+            subtitle: subtitle?.resolveString(in: environment),
+            hidesTitle: storage?.titleVisibility == .hidden,
+            in: window
+        )
     }
 
     @available(OpenSwiftUI_v2_0, *)
@@ -687,6 +773,69 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
         }
     }
 
+    // MARK: - Responder Commands
+
+    open override func keyDown(with event: NSEvent) {
+        handledKeyEvent = false
+        if !currentResponderCommands.isEmpty {
+            interpretingKeyEvent = true
+            interpretKeyEvents([event])
+            interpretingKeyEvent = false
+        }
+        if !handledKeyEvent {
+            super.keyDown(with: event)
+        }
+    }
+
+    private func responderAction(for selector: Selector?) -> (any CommandAction)? {
+        guard let selector else { return nil }
+        return currentResponderCommands[selector]
+    }
+
+    public func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        // Darling declares the action as a method, not a property.
+        #if OPENSWIFTUI_DARLING
+        let selector: Selector? = item.action()
+        #else
+        let selector = item.action
+        #endif
+        guard let selector else { return false }
+        // Other actions NSView implements, as print: does, stay enabled.
+        return responderAction(for: selector)?.isValid ?? super.responds(to: selector)
+    }
+
+    // NSResponder and NSView in Darling's AppKit do not implement insertText:, so there is
+    // nothing to override.
+    #if !OPENSWIFTUI_DARLING
+    open override func insertText(_ insertString: Any) {
+        if !interpretingKeyEvent {
+            super.insertText(insertString)
+        }
+    }
+    #endif
+
+    open override func doCommand(by selector: Selector) {
+        if interpretingKeyEvent {
+            if let action = responderAction(for: selector) {
+                handledKeyEvent = true
+                action.perform()
+            }
+        } else {
+            super.doCommand(by: selector)
+        }
+    }
+
+    open override func responds(to selector: Selector!) -> Bool {
+        super.responds(to: selector) || responderAction(for: selector) != nil
+    }
+
+    open override func forwardingTarget(for selector: Selector!) -> Any? {
+        if responderAction(for: selector) != nil, !super.responds(to: selector) {
+            return _forwardingTarget
+        }
+        return super.forwardingTarget(for: selector)
+    }
+
     open override func didChangeValue(forKey key: String) {
         super.didChangeValue(forKey: key)
         if key == "safeAreaInsets" {
@@ -721,10 +870,14 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
             advanceTime(with: Time(seconds: CACurrentMediaTime()))
         }
         // TODO
+        var didRunDeferredRender = false
         NSAnimationContext.runAnimationGroup { context in
             context.allowsImplicitAnimation = false
             var iteration = 0
             repeat {
+                if iteration > 0 {
+                    didRunDeferredRender = true
+                }
                 needsDeferredUpdate = false
                 isUpdating = true
                 render(targetTimestamp: nil)
@@ -739,6 +892,9 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
                 }
                 iteration += 1
             } while needsDeferredUpdate && iteration < 8
+        }
+        if didRunDeferredRender && !isSettingFrameSize && sizingOptions.contains(.intrinsicContentSize) {
+            invalidateIntrinsicContentSize()
         }
     }
 
@@ -770,6 +926,8 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
 
     package var environmentOverride: EnvironmentValues? = nil {
         didSet {
+            // The hosted graph takes the property list, so whoever passed it must follow every key.
+            environmentOverride?.dependOnAllValues()
             invalidateProperties(.environment)
         }
     }
@@ -804,6 +962,21 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
     override dynamic open func willRemoveSubview(_ subview: NSView) {
         super.willRemoveSubview(subview)
         foreignSubviews.remove(subview)
+    }
+
+    // The gesture recognizer sees a press before this does. A press that SwiftUI content took must
+    // not go on up: the window's frame view would start a window drag with it.
+    override dynamic open func mouseDown(with nsEvent: NSEvent) {
+        #if OPENSWIFTUI_DARLING
+        // Cocotron does not ask for the context menu on a Control click; the superviews do.
+        if nsEvent.modifierFlags.contains(.control) {
+            return super.mouseDown(with: nsEvent)
+        }
+        #endif
+        guard eventBridge.recognizer.takenMouseDown !== nsEvent else {
+            return
+        }
+        super.mouseDown(with: nsEvent)
     }
 
     private var sizeConstraints: SizeConstraints?
@@ -884,6 +1057,14 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
                 maxSizeConstraints = nil
             }
             // TODO
+        }
+    }
+
+    /// The container of the content, if this view is larger than what is visible of it.
+    var visibleContainerSize: CGSize? {
+        didSet {
+            guard visibleContainerSize != oldValue else { return }
+            invalidateProperties(.containerSize, mayDeferUpdate: false)
         }
     }
 
@@ -1111,6 +1292,9 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
         } else {
             needsUpdateConstraints = true
             needsLayout = true
+            if !isSettingFrameSize && sizingOptions.contains(.intrinsicContentSize) {
+                invalidateIntrinsicContentSize()
+            }
         }
     }
 
@@ -1283,9 +1467,17 @@ extension NSHostingView: ViewRendererHost {
     @_spi(ForOpenSwiftUIOnly)
     @available(OpenSwiftUI_v6_0, *)
     nonisolated public func preferencesDidChange() {
+        // Called on the main thread, inside Update.syncMain.
+        MainActor.assumeIsolated {
+            currentResponderCommands = viewGraph.preferenceValues()[ResponderCommandsKey.self].value
+        }
         DispatchQueue.main.async { [weak self] in
-            guard let self, self.observesToolbarPreference else { return }
-            self.scheduleToolbarRefresh()
+            guard let self else { return }
+            MainActor.assumeIsolated {
+                AppWindowsController.shared?.refreshFocusedValues(from: self)
+            }
+            guard self.observesToolbarPreference || self.observesTitlePreference else { return }
+            self.scheduleWindowRefresh()
         }
     }
 
@@ -1322,7 +1514,7 @@ extension NSHostingView: ViewRendererHost {
     }
 
     package func updateContainerSize() {
-        viewGraph.setContainerSize(ViewSize.fixed(bounds.size))
+        viewGraph.setContainerSize(ViewSize.fixed(visibleContainerSize ?? bounds.size))
     }
 
     package func updateRootView() {
