@@ -216,10 +216,19 @@ private final class ScrollViewport<Content: View>: NSScrollView {
     }
 
     func viewportSize(width: CGFloat?, height: CGFloat?) -> CGSize {
-        let measured = measure(
-            width: width.flatMap { $0.isFinite ? $0 : nil },
-            height: height.flatMap { $0.isFinite ? $0 : nil }
+        let proposedWidth = width.flatMap { $0.isFinite ? $0 : nil }
+        let proposedHeight = height.flatMap { $0.isFinite ? $0 : nil }
+        // The parent asks before the first layout, and before layout() after a resize.
+        let known = host.visibleContainerSize
+        host.visibleContainerSize = CGSize(
+            width: proposedWidth ?? known?.width ?? 0,
+            height: proposedHeight ?? known?.height ?? 0
         )
+        defer {
+            // Measuring does not change what is on screen.
+            host.visibleContainerSize = known
+        }
+        let measured = measure(width: proposedWidth, height: proposedHeight)
         // An infinite proposal asks for the maximum size, which is unbounded.
         return CGSize(width: width ?? measured.width, height: height ?? measured.height)
     }
@@ -257,6 +266,7 @@ private final class ScrollViewport<Content: View>: NSScrollView {
     }
 
     private func contentSize(in visible: CGSize) -> CGSize {
+        host.visibleContainerSize = visible
         let measured = measure(width: visible.width, height: visible.height)
         return CGSize(
             width: axes.contains(.horizontal) && measured.width.isFinite ? max(0, measured.width) : visible.width,

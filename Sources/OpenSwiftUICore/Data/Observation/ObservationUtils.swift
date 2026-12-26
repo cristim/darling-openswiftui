@@ -85,7 +85,34 @@ private struct ObservationGraphMutation: GraphMutation {
 extension ObservationRegistrar {
     package static var latestTriggers: [AnyKeyPath] = []
 
-    package static var latestAccessLists: [ObservationTracking._AccessList] = []
+    private final class AccessListStorage {
+        var lists: [ObservationTracking._AccessList] = []
+    }
+
+    private static let latestAccessListsStorage = ThreadSpecific<AccessListStorage?>(nil)
+
+    package static var latestAccessLists: [ObservationTracking._AccessList] {
+        get { latestAccessListsStorage.value?.lists ?? [] }
+        set {
+            if let storage = latestAccessListsStorage.value {
+                storage.lists = newValue
+            } else if !newValue.isEmpty {
+                let storage = AccessListStorage()
+                storage.lists = newValue
+                latestAccessListsStorage.value = storage
+            }
+        }
+        _modify {
+            let storage: AccessListStorage
+            if let existing = latestAccessListsStorage.value {
+                storage = existing
+            } else {
+                storage = AccessListStorage()
+                latestAccessListsStorage.value = storage
+            }
+            yield &storage.lists
+        }
+    }
 
     fileprivate static var invalidations: ThreadSpecific<[AnyWeakAttribute: (mutation: ObservationGraphMutation, accessList: ObservationTracking._AccessList)]> = .init([:])
 }
@@ -161,11 +188,10 @@ package func _withObservationTracking<T, E: Error>(
 }
 
 @inline(__always)
-package func _withObservation<V, T, E: Error>(
+package func _withObservationCollectingStandard<V, T, E: Error>(
     attribute: Attribute<V>,
-    standardSlot: StandardObservationSlot?,
     do work: () throws(E) -> T
-) throws(E) -> T {
+) throws(E) -> (value: T, standardAccessList: StandardObservationAccessList?) {
     let previousAccessLists = ObservationRegistrar.latestAccessLists
     ObservationRegistrar.latestAccessLists = []
     defer { ObservationRegistrar.latestAccessLists = previousAccessLists }
@@ -174,6 +200,19 @@ package func _withObservation<V, T, E: Error>(
     for accessList in ObservationRegistrar.latestAccessLists {
         installObservationSlow(accessList: accessList, attribute: attribute)
     }
+    return (result, standardAccessList)
+}
+
+@inline(__always)
+package func _withObservation<V, T, E: Error>(
+    attribute: Attribute<V>,
+    standardSlot: StandardObservationSlot?,
+    do work: () throws(E) -> T
+) throws(E) -> T {
+    let (result, standardAccessList) = try _withObservationCollectingStandard(
+        attribute: attribute,
+        do: work
+    )
     if let standardSlot {
         _installStandardObservation(
             accessList: standardAccessList,

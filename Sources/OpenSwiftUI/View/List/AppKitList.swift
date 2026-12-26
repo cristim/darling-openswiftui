@@ -111,6 +111,7 @@ private struct ListRows<Value: Hashable> {
     @Environment(\.appKitListStyle) private var style
     @Environment(\.isEnabled) private var isEnabled
     @State private var anchor: Value?
+    @State private var keyboard = ListKeyboardState<Value>()
     let selection: ListSelection<Value>
     let contextMenu: ListContextMenu?
     let children: _VariadicView.Children
@@ -194,6 +195,10 @@ extension ListRows: View {
                 }
             }
         }
+        .modifier(ListKeyboard(
+            rows: rows.compactMap { row in row.selectionValue.map { (value: $0, content: row.content) } },
+            selection: selection, anchor: $anchor, state: keyboard
+        ))
         .padding(.horizontal, style.insetsRows ? 8 : 0)
         .padding(.vertical, style.appearance == .sidebar ? 6 : 0)
     }
@@ -211,10 +216,23 @@ extension ListRows: View {
     }
 
     @ViewBuilder
+    @MainActor
     private func selectableRow(_ row: Row, rows: [Row]) -> some View {
         let selected = row.selectionValue.map { selection.contains($0) } ?? false
         let background = rowBackground(selected: selected, index: row.index)
-        let view = tintedRowContent(row)
+        let badge = row.content[BadgeTraitKey.self]
+        // Always the same stacks, so that a row keeps its state when its badge comes or goes.
+        // The inner one keeps a Divider row horizontal.
+        let view = HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 0) { tintedRowContent(row) }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if badge != 0 {
+                Text(verbatim: String(badge))
+                    .foregroundColor(.secondary)
+                    .accessibilityHidden(false)
+                    .accessibilityLabel(String(badge))
+            }
+        }
             .padding(.horizontal, style.insetsRows ? 8 : 0)
             .frame(maxWidth: .infinity, minHeight: max(0, minimumRowHeight), alignment: .leading)
             .background(rowHighlight(background), alignment: .center)
@@ -233,6 +251,7 @@ extension ListRows: View {
                             extending: event.modifiers.contains(.shift),
                             toggling: event.modifiers.contains(.command)
                         )
+                        keyboard.click(value)
                     }
             )
         } else {

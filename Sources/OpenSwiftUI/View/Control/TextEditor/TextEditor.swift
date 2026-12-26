@@ -33,9 +33,9 @@ private struct AppKitTextEditor: NSViewRepresentable {
     @Binding var text: String
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scrollView = NSTextView.scrollableTextView()
+        let scrollView = Self.scrollableTextView()
         scrollView.autohidesScrollers = true
-        guard let textView = scrollView.documentView as? NSTextView else { return scrollView }
+        guard let textView = Self.textView(in: scrollView) else { return scrollView }
         textView.isEditable = true
         textView.isSelectable = true
         textView.isRichText = false
@@ -47,9 +47,15 @@ private struct AppKitTextEditor: NSViewRepresentable {
 
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
         context.coordinator.text = $text
-        guard let textView = scrollView.documentView as? NSTextView else { return }
-        textView.isEditable = context.environment.isEnabled
+        guard let textView = Self.textView(in: scrollView) as? FocusTextView else { return }
+        let enabled = context.environment.isEnabled
+        textView.isEditable = enabled
         if textView.string != text { textView.string = text }
+        textView.focus.configure(
+            context.environment.focusRequest,
+            relinquish: !enabled,
+            exitAction: enabled ? context.environment.appKitExitAction : nil
+        )
     }
 
     func _overrideSizeThatFits(_ size: inout CGSize, in proposal: _ProposedSize, nsView: NSScrollView) {
@@ -58,8 +64,40 @@ private struct AppKitTextEditor: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ scrollView: NSScrollView, coordinator: Coordinator) {
-        guard let textView = scrollView.documentView as? NSTextView else { return }
+        guard let textView = textView(in: scrollView) else { return }
         connect(textView, to: nil)
+        (textView as? FocusTextView)?.focus.configure(nil)
+    }
+
+    // Darling declares the document view as a method, macOS as a property.
+    private static func textView(in scrollView: NSScrollView) -> NSTextView? {
+        #if OPENSWIFTUI_DARLING
+        scrollView.documentView() as? NSTextView
+        #else
+        scrollView.documentView as? NSTextView
+        #endif
+    }
+
+    // Built here: nothing says that `NSTextView.scrollableTextView` uses the receiving class.
+    private static func scrollableTextView() -> NSScrollView {
+        // Darling's initializer is failable.
+        let textView: FocusTextView! = FocusTextView(frame: .zero)
+        textView.usesFontPanel = false
+        textView.minSize = .zero
+        textView.maxSize = CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        textView.isVerticallyResizable = true
+        textView.isHorizontallyResizable = false
+        textView.autoresizingMask = [.width, .height]
+        let scrollView = NSScrollView(frame: .zero)
+        scrollView.hasVerticalScroller = true
+        scrollView.borderType = .noBorder
+        scrollView.drawsBackground = false
+        #if OPENSWIFTUI_DARLING
+        scrollView.setDocument(textView)
+        #else
+        scrollView.documentView = textView
+        #endif
+        return scrollView
     }
 
     // Darling declares the delegate as a pair of methods, macOS as a property.
@@ -73,6 +111,40 @@ private struct AppKitTextEditor: NSViewRepresentable {
 
     func makeCoordinator() -> Coordinator {
         Coordinator(text: $text)
+    }
+
+    final class FocusTextView: NSTextView {
+        lazy var focus = AppKitFocusBinding(view: self)
+
+        // A disabled editor takes no focus. The Darling SDK imports this selector as a method.
+        #if OPENSWIFTUI_DARLING
+        override func acceptsFirstResponder() -> Bool { isEditable }
+        #else
+        override var acceptsFirstResponder: Bool { isEditable }
+        #endif
+
+        override func doCommand(by selector: Selector) {
+            if !focus.handleExitCommand(selector) {
+                super.doCommand(by: selector)
+            }
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            focus.scheduleUpdate()
+        }
+
+        override func becomeFirstResponder() -> Bool {
+            guard super.becomeFirstResponder() else { return false }
+            focus.reportFocus(true)
+            return true
+        }
+
+        override func resignFirstResponder() -> Bool {
+            guard super.resignFirstResponder() else { return false }
+            focus.reportFocus(false)
+            return true
+        }
     }
 
     final class Coordinator: NSObject {

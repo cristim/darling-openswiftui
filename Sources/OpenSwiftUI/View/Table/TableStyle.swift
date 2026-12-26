@@ -6,7 +6,9 @@
 import CoreGraphics
 public import OpenSwiftUICore
 
-/// Describes the appearance of a table.
+/// A look that `tableStyle(_:)` can give to tables. Only ``InsetTableStyle`` changes how Darling draws one.
+///
+/// See <https://developer.apple.com/documentation/swiftui/tablestyle>.
 @available(OpenSwiftUI_v3_0, *)
 @MainActor @preconcurrency
 public protocol TableStyle {
@@ -18,11 +20,11 @@ public protocol TableStyle {
     typealias Configuration = TableStyleConfiguration
 }
 
-/// The properties of a table.
+/// What a style is given to build from. It holds nothing yet.
 @available(OpenSwiftUI_v3_0, *)
 public struct TableStyleConfiguration {}
 
-/// A table style with inset rows and selection highlights.
+/// Rows, and the highlight of a selected row, kept away from the left and right edges.
 @available(OpenSwiftUI_v3_0, *)
 public nonisolated struct InsetTableStyle: TableStyle {
     let alternatesRows: Bool?
@@ -56,7 +58,7 @@ extension TableStyle where Self == InsetTableStyle {
 
 @available(OpenSwiftUI_v3_0, *)
 extension View {
-    /// Sets the style for tables within this view.
+    /// Chooses how the tables inside this view look.
     nonisolated public func tableStyle<S>(_ style: S) -> some View where S: TableStyle {
         environment(\.insetTableStyle, style as? InsetTableStyle)
     }
