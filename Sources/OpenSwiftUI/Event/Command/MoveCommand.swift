@@ -12,7 +12,9 @@ public import OpenSwiftUICore
 
 // MARK: - MoveCommandDirection
 
-/// Specifies the direction of an arrow key movement.
+/// One of the four directions of a move command.
+///
+/// See https://developer.apple.com/documentation/swiftui/movecommanddirection
 @available(OpenSwiftUI_v1_0, *)
 @available(iOS, unavailable)
 @available(watchOS, unavailable)
@@ -31,9 +33,11 @@ public enum MoveCommandDirection: Sendable, Hashable {
 @available(watchOS, unavailable)
 @available(visionOS, unavailable)
 extension View {
-    /// Adds an action to perform in response to a move command, like when the
-    /// user presses an arrow key on a Mac keyboard, or taps the edge of the
-    /// Siri Remote when controlling an Apple TV.
+    /// Calls `action` with the direction when the focused responder chain receives
+    /// one of AppKit's `moveUp:`, `moveDown:`, `moveLeft:` or `moveRight:`.
+    /// Only implemented on macOS.
+    ///
+    /// See https://developer.apple.com/documentation/swiftui/view/onmovecommand(perform:)
     nonisolated public func onMoveCommand(perform action: ((MoveCommandDirection) -> Void)?) -> some View {
         #if os(macOS)
         self
