@@ -58,7 +58,9 @@ private struct SplitPanes: View {
         let activeWeights = keys.compactMap { weights[$0] }
         let average = activeWeights.isEmpty ? 1 : activeWeights.reduce(0, +) / CGFloat(activeWeights.count)
         let layout = SplitLayout(weights: keys.map { weights[$0] ?? average }, tracker: tracker)
-        layout {
+        // Not `layout { }`: the opaque result type of callAsFunction lives in SwiftUICore, and Darling links this file
+        // into SwiftUI, where ld64 cannot refer to it relatively.
+        _VariadicView.Tree(_LayoutRoot(layout)) {
             ForEach(Array(items.enumerated()), id: \.element.key) { offset, item in
                 item.child
                 if offset + 1 < items.count {
