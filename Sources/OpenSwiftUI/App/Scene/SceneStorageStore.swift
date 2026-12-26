@@ -32,6 +32,7 @@ final class SceneStorageStore {
     }
 
     /// The defaults key of a scene, the same in every launch.
+    // GUESS: a scene without a string id is told apart by its position in the app's list of scenes.
     static func key(for id: SceneID, in items: [SceneList.Item]) -> String? {
         switch id {
         case let .string(string):
@@ -58,6 +59,7 @@ final class SceneStorageStore {
     }
 
     /// Forgets a scene whose window was closed. Quitting keeps it.
+    // GUESS: closing the window discards its saved values.
     func close(key: String) {
         guard !isTerminating else {
             return

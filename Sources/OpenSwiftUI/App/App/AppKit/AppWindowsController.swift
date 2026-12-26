@@ -116,7 +116,7 @@ final class AppWindowsController {
         let presentedValue = PresentedWindowValue(value)
         let sizingOptions = item.sizingOptions
         let maximumFrameLength: CGFloat? = sizingOptions.contains(.maxSize) ? nil : .infinity
-        // One window of a scene at a time is saved: one opened without a value while no other is.
+        // GUESS: one window of a scene at a time is saved: one opened without a value while no other is.
         let isStored = value == nil && !entries.contains { $0.sceneID == item.id && $0.sceneStorageKey != nil }
         let sceneStorageKey = isStored
             ? SceneStorageStore.key(for: item.id, in: graph.rootSceneList?.items ?? [])
