@@ -23,7 +23,7 @@ extension View {
             contentType: contentType,
             defaultFilename: defaultFilename,
             write: document.map { document in
-                { url in writeNewFile(document, contentType: contentType, to: url) }
+                { url in writeDocument(document, contentType: contentType, to: url) }
             },
             onCompletion: onCompletion
         )

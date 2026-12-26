@@ -47,7 +47,7 @@ private func errorCode(_ result: Result<URL, any Error>) -> CocoaError.Code? {
 }
 
 private func write(_ document: TextDocument, to url: URL) -> Result<URL, any Error> {
-    writeNewFile(document, contentType: .plainText, to: url)
+    writeDocument(document, contentType: .plainText, to: url)
 }
 
 struct FileDocumentTests {
@@ -71,7 +71,7 @@ struct FileDocumentTests {
     }
 
     @Test
-    func leavesAnExistingFileAndALinkAlone() throws {
+    func replacesAnExistingFileAndALink() throws {
         try withTemporaryDirectory { directory in
             let file = directory.appendingPathComponent("a.txt")
             try Data("old".utf8).write(to: file)
@@ -80,10 +80,11 @@ struct FileDocumentTests {
             try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: missing)
 
             for url in [file, link] {
-                #expect(errorCode(write(TextDocument(text: "new"), to: url)) == .fileWriteFileExists)
+                #expect(try write(TextDocument(text: "new"), to: url).get() == url)
+                #expect(try String(contentsOf: url, encoding: .utf8) == "new")
             }
-            #expect(try String(contentsOf: file, encoding: .utf8) == "old")
-            #expect(try FileManager.default.destinationOfSymbolicLink(atPath: link.path) == missing)
+            // The link is replaced, not followed.
+            #expect(!FileManager.default.fileExists(atPath: missing))
         }
     }
 

@@ -48,9 +48,9 @@ public struct FileDocumentWriteConfiguration {
 @available(*, unavailable)
 extension FileDocumentWriteConfiguration: Sendable {}
 
-/// Writes the document to a path where nothing exists yet.
+/// Writes the document to the URL the save panel returned. The panel has asked before it gives a path that exists.
 @available(OpenSwiftUI_v2_0, *)
-func writeNewFile<D: FileDocument>(
+func writeDocument<D: FileDocument>(
     _ document: D,
     contentType: UTType,
     to url: URL
@@ -59,10 +59,6 @@ func writeNewFile<D: FileDocument>(
         let wrapper = try document.fileWrapper(
             configuration: FileDocumentWriteConfiguration(contentType: contentType, existingFile: nil)
         )
-        // The save panel does not ask before replacing the path it returns. A link counts too.
-        guard (try? FileManager.default.attributesOfItem(atPath: url.path)) == nil else {
-            throw CocoaError(.fileWriteFileExists)
-        }
         try wrapper.write(to: url, options: .atomic, originalContentsURL: nil)
         return url
     }
