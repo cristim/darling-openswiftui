@@ -55,6 +55,18 @@ extension Section: View, MultiView, PrimitiveView where Parent: View, Content: V
     }
 }
 
+@available(OpenSwiftUI_v1_0, *)
+extension Section {
+    /// The initializer behind the builder-based initializers that code built against the SDK's interface calls.
+    @usableFromInline
+    internal static func create(isExpanded: Binding<Bool>? = nil, content: Content, header: Parent,
+                                footer: Footer) -> Section<Parent, Content, Footer> {
+        var section = Section(header: header, content: content, footer: footer)
+        section.isExpanded = isExpanded
+        return section
+    }
+}
+
 @available(OpenSwiftUI_v5_0, *)
 extension Section where Parent: View, Content: View, Footer == EmptyView {
     /// Creates a section whose rows a sidebar list shows while `isExpanded` is true.
@@ -148,5 +160,23 @@ extension Section where Parent == Text, Content: View, Footer == EmptyView {
     @_disfavoredOverload
     nonisolated public init<S: StringProtocol>(_ title: S, @ViewBuilder content: () -> Content) {
         self.init(header: Text(title), content: content(), footer: EmptyView())
+    }
+}
+
+@available(OpenSwiftUI_v6_0, *)
+extension Section: PickerContent where Parent: View, Content: PickerContent, Footer: View {
+    public typealias SelectionValue = Content.SelectionValue
+
+    public var _identifiedView: some View {
+        Section<Parent, Content._IdentifiedView, Footer>(
+            header: header, content: content._identifiedView, footer: footer
+        )
+    }
+}
+
+@available(OpenSwiftUI_v6_0, *)
+extension Section where Parent == EmptyView, Content: PickerContent, Footer == EmptyView {
+    nonisolated public init<V>(@PickerBuilder<V> content: () -> Content) where V == Content.SelectionValue {
+        self.init(header: EmptyView(), content: content(), footer: EmptyView())
     }
 }
