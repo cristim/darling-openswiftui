@@ -206,14 +206,24 @@ private final class ScrollViewport<Content: View>: NSScrollView {
         return CGSize(width: content.width + horizontal, height: content.height + vertical)
     }
 
+    /// What containerRelativeFrame measures against.
+    // GUESS: the content margins are not part of the container, so that a child as wide as it fits between them.
+    private func containerSize(width: CGFloat, height: CGFloat) -> CGSize {
+        CGSize(
+            width: max(0, width - documentMargins.left - documentMargins.right),
+            height: max(0, height - documentMargins.top - documentMargins.bottom)
+        )
+    }
+
     func viewportSize(width: CGFloat?, height: CGFloat?) -> CGSize {
         let proposedWidth = width.flatMap { $0.isFinite ? $0 : nil }
         let proposedHeight = height.flatMap { $0.isFinite ? $0 : nil }
         // The parent asks before the first layout, and before layout() after a resize.
         let known = host.visibleContainerSize
+        let proposed = containerSize(width: proposedWidth ?? 0, height: proposedHeight ?? 0)
         host.visibleContainerSize = CGSize(
-            width: proposedWidth ?? known?.width ?? 0,
-            height: proposedHeight ?? known?.height ?? 0
+            width: proposedWidth == nil ? known?.width ?? 0 : proposed.width,
+            height: proposedHeight == nil ? known?.height ?? 0 : proposed.height
         )
         defer {
             // Measuring does not change what is on screen.
@@ -257,7 +267,7 @@ private final class ScrollViewport<Content: View>: NSScrollView {
     }
 
     private func contentSize(in visible: CGSize) -> CGSize {
-        host.visibleContainerSize = visible
+        host.visibleContainerSize = containerSize(width: visible.width, height: visible.height)
         let measured = measure(width: visible.width, height: visible.height)
         return CGSize(
             width: axes.contains(.horizontal) && measured.width.isFinite ? max(0, measured.width) : visible.width,
