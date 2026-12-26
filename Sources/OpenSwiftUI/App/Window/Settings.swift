@@ -8,24 +8,13 @@ public import OpenSwiftUICore
 
 // MARK: - Settings
 
-/// A scene that presents an interface for viewing and changing the settings of
-/// an app.
-///
-///     @main
-///     struct Mail: App {
-///         var body: some Scene {
-///             WindowGroup {
-///                 MailViewer()
-///             }
-///             Settings {
-///                 SettingsView()
-///             }
-///         }
-///     }
+/// The scene of an app's settings window.
 ///
 /// On macOS the app menu has a Settings item, with the keyboard shortcut
 /// Command-Comma, that opens the scene's single window. The window isn't shown
 /// when the app launches, and it takes its size limits from its content.
+///
+/// See https://developer.apple.com/documentation/swiftui/settings
 @available(OpenSwiftUI_v2_0, *)
 @available(iOS, unavailable)
 @available(tvOS, unavailable)

@@ -8,23 +8,13 @@ public import OpenSwiftUICore
 
 // MARK: - Window
 
-/// A scene that presents its content in a single, unique window.
-///
-///     @main
-///     struct Mail: App {
-///         var body: some Scene {
-///             WindowGroup {
-///                 MailViewer()
-///             }
-///             Window("Activity", id: "activity") {
-///                 ActivityView()
-///             }
-///         }
-///     }
+/// A scene with at most one window.
 ///
 /// Calling ``EnvironmentValues/openWindow`` with the identifier of a window
 /// that is already open brings it to the front. An app whose primary scene is a
 /// `Window` quits when its last window closes.
+///
+/// See https://developer.apple.com/documentation/swiftui/window
 @available(OpenSwiftUI_v4_0, *)
 @available(iOS, unavailable)
 @available(tvOS, unavailable)

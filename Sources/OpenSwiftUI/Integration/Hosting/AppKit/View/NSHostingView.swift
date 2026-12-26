@@ -444,6 +444,7 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
     // The part of initialization that follows the superclass's; the caller has begun an update, which ends here.
     private func finishInitialization() {
         initializeViewGraph()
+        viewGraph.append(feature: FocusedValuesFeature(graph: viewGraph))
         // Connect before the first render: a later change rebuilds the graph.
         if let bridge = RepresentableContextValues.current?.preferenceBridge {
             viewGraph.preferenceBridge = bridge
@@ -655,6 +656,14 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
         // TODO: initialInheritedEnvironment / inferredGraphTraits
         super.viewDidMoveToWindow()
         Update.end()
+        if window != nil {
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                MainActor.assumeIsolated {
+                    AppWindowsController.shared?.giveFocusedValues(to: self)
+                }
+            }
+        }
         scheduleToolbarRefresh()
     }
 
@@ -1408,7 +1417,11 @@ extension NSHostingView: ViewRendererHost {
             currentResponderCommands = viewGraph.preferenceValues()[ResponderCommandsKey.self].value
         }
         DispatchQueue.main.async { [weak self] in
-            guard let self, self.observesToolbarPreference else { return }
+            guard let self else { return }
+            MainActor.assumeIsolated {
+                AppWindowsController.shared?.refreshFocusedValues(from: self)
+            }
+            guard self.observesToolbarPreference else { return }
             self.scheduleToolbarRefresh()
         }
     }

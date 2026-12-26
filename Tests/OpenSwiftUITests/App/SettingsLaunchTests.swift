@@ -11,9 +11,13 @@ import Testing
 
 // The runtime issues of the launch aren't checked: they are only observable in
 // builds with OPENSWIFTUI_LINK_TESTING, which no test relies on.
-@MainActor
-@Suite(.serialized, .tags(.aigc))
-struct SettingsLaunchTests {
+extension AppWindowsControllerSuites {
+    @MainActor
+    @Suite(.serialized, .tags(.aigc))
+    struct SettingsLaunchTests {}
+}
+
+extension AppWindowsControllerSuites.SettingsLaunchTests {
     private struct SettingsApp: App {
         var body: some Scene {
             Settings { EmptyView() }
