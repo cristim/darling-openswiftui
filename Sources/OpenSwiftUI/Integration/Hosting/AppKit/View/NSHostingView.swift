@@ -214,14 +214,16 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
         get { configuredSceneBridgingOptions ?? (window?.contentView === self ? .all : []) }
         set {
             configuredSceneBridgingOptions = newValue
-            scheduleToolbarRefresh()
+            scheduleWindowRefresh()
         }
     }
 
     private var configuredSceneBridgingOptions: NSHostingSceneBridgingOptions?
     private var appKitToolbarBridge: AppKitToolbarBridge?
     private var observesToolbarPreference = false
-    private var toolbarRefreshPending = false
+    private var appKitTitleBridge: AppKitTitleBridge?
+    private var observesTitlePreference = false
+    private var windowRefreshPending = false
 
     private var _rootView: Content
 
@@ -591,6 +593,7 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
         if oldWindow !== newWindow {
             MainActor.assumeIsolated {
                 appKitToolbarBridge?.detach()
+                appKitTitleBridge?.detach()
             }
         }
         let center = NotificationCenter.default
@@ -673,19 +676,62 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
                 }
             }
         }
-        scheduleToolbarRefresh()
+        scheduleWindowRefresh()
     }
 
-    private func scheduleToolbarRefresh() {
-        guard !toolbarRefreshPending else { return }
-        toolbarRefreshPending = true
+    private func scheduleWindowRefresh() {
+        guard !windowRefreshPending else { return }
+        windowRefreshPending = true
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
-            self.toolbarRefreshPending = false
+            self.windowRefreshPending = false
             if #available(OpenSwiftUI_v2_0, *) {
                 self.refreshToolbar()
+                self.refreshTitle()
             }
         }
+    }
+
+    @available(OpenSwiftUI_v2_0, *)
+    @MainActor
+    private func refreshTitle() {
+        let options = sceneBridgingOptions
+        let enabled = options.contains(.all) || options.contains(.title)
+        let shouldObserve = enabled && window != nil
+        if shouldObserve != observesTitlePreference {
+            observesTitlePreference = shouldObserve
+            Update.ensure {
+                if shouldObserve {
+                    viewGraph.addPreference(NavigationTitleKey.self)
+                    viewGraph.addPreference(NavigationSubtitleKey.self)
+                } else {
+                    viewGraph.removePreference(NavigationTitleKey.self)
+                    viewGraph.removePreference(NavigationSubtitleKey.self)
+                }
+            }
+        }
+        guard let window, shouldObserve else {
+            appKitTitleBridge?.detach()
+            return
+        }
+        let (storage, subtitle, environment) = Update.ensure {
+            updateGraph()
+            let values = viewGraph.preferenceValues()
+            return (
+                values[NavigationTitleKey.self].value,
+                values[NavigationSubtitleKey.self].value,
+                viewGraph.environment
+            )
+        }
+        if appKitTitleBridge == nil, storage != nil || subtitle != nil {
+            appKitTitleBridge = AppKitTitleBridge()
+        }
+        appKitTitleBridge?.update(
+            title: storage?.title?.resolveString(in: environment),
+            subtitle: subtitle?.resolveString(in: environment),
+            hidesTitle: storage?.titleVisibility == .hidden,
+            in: window
+        )
     }
 
     @available(OpenSwiftUI_v2_0, *)
@@ -1430,8 +1476,8 @@ extension NSHostingView: ViewRendererHost {
             MainActor.assumeIsolated {
                 AppWindowsController.shared?.refreshFocusedValues(from: self)
             }
-            guard self.observesToolbarPreference else { return }
-            self.scheduleToolbarRefresh()
+            guard self.observesToolbarPreference || self.observesTitlePreference else { return }
+            self.scheduleWindowRefresh()
         }
     }
 
