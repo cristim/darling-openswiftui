@@ -8,7 +8,9 @@ import OpenSwiftUICore
 
 // MARK: - WindowStyle
 
-/// A specification for the appearance and interaction of a window.
+/// A type that names a look for windows.
+///
+/// See https://developer.apple.com/documentation/swiftui/windowstyle
 @available(OpenSwiftUI_v2_0, *)
 @available(iOS, unavailable)
 @available(tvOS, unavailable)
@@ -17,8 +19,10 @@ public protocol WindowStyle {
     associatedtype _Body: View
 }
 
-/// A window style which hides both the window's title and the backing of the
-/// titlebar area, allowing more of the window's content to show.
+/// Hides the window title and makes the titlebar transparent, with the content
+/// extending under it.
+///
+/// See https://developer.apple.com/documentation/swiftui/hiddentitlebarwindowstyle
 @available(OpenSwiftUI_v2_0, *)
 @available(iOS, unavailable)
 @available(tvOS, unavailable)
@@ -39,8 +43,9 @@ extension HiddenTitleBarWindowStyle: Sendable {}
 @available(watchOS, unavailable)
 @available(visionOS, unavailable)
 extension WindowStyle where Self == HiddenTitleBarWindowStyle {
-    /// A window style which hides both the window's title and the backing of
-    /// the titlebar area, allowing more of the window's content to show.
+    /// The ``HiddenTitleBarWindowStyle`` style.
+    ///
+    /// See https://developer.apple.com/documentation/swiftui/windowstyle/hiddentitlebar
     @_alwaysEmitIntoClient
     public static var hiddenTitleBar: HiddenTitleBarWindowStyle {
         .init()
@@ -54,7 +59,9 @@ extension WindowStyle where Self == HiddenTitleBarWindowStyle {
 @available(tvOS, unavailable)
 @available(watchOS, unavailable)
 extension Scene {
-    /// Sets the style for windows created by this scene.
+    /// Chooses the ``WindowStyle`` of this scene's windows.
+    ///
+    /// See https://developer.apple.com/documentation/swiftui/scene/windowstyle(_:)
     nonisolated public func windowStyle<S>(_ style: S) -> some Scene where S: WindowStyle {
         #if os(visionOS)
         let hidesTitleBar = false
@@ -67,7 +74,9 @@ extension Scene {
 
 // MARK: - WindowToolbarStyle
 
-/// A specification for the appearance and behavior of a window's toolbar.
+/// A type that names a look for window toolbars.
+///
+/// See https://developer.apple.com/documentation/swiftui/windowtoolbarstyle
 @available(OpenSwiftUI_v2_0, *)
 @available(iOS, unavailable)
 @available(tvOS, unavailable)
@@ -133,7 +142,9 @@ extension WindowToolbarStyle where Self == UnifiedWindowToolbarStyle {
 @available(watchOS, unavailable)
 @available(visionOS, unavailable)
 extension Scene {
-    /// Sets the style for the toolbar of windows created by this scene.
+    /// Chooses the ``WindowToolbarStyle`` of this scene's windows.
+    ///
+    /// See https://developer.apple.com/documentation/swiftui/scene/windowtoolbarstyle(_:)
     nonisolated public func windowToolbarStyle<S>(_ style: S) -> some Scene where S: WindowToolbarStyle {
         modifier(WindowDefaultsPropertyModifier(
             property: .unifiedToolbarShowsTitle((style as? UnifiedWindowToolbarStyle)?.showsTitle)
