@@ -42,8 +42,10 @@ struct MirrorEffect: GeometryEffect {
 
 @available(OpenSwiftUI_v1_0, *)
 extension View {
-    /// Sets whether this view mirrors its contents horizontally when the
-    /// layout direction is right-to-left.
+    /// With `enabled`, draws this view mirrored left to right while its layout
+    /// direction is right-to-left.
+    ///
+    /// See https://developer.apple.com/documentation/swiftui/view/flipsforrighttoleftlayoutdirection(_:)
     @inlinable
     nonisolated public func flipsForRightToLeftLayoutDirection(_ enabled: Bool) -> some View {
         modifier(_FlipForRTLEffect(isEnabled: enabled))
