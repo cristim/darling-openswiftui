@@ -637,6 +637,15 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
         }
     }
 
+    // With the focus outside the columns the responder chain passes no split view controller.
+    // Only the content view looks, so that a nested host does not answer for the window.
+    open override func supplementalTarget(forAction action: Selector, sender: Any?) -> Any? {
+        if window?.contentView === self, let target = sidebarTarget(forAction: action, in: self) {
+            return target
+        }
+        return super.supplementalTarget(forAction: action, sender: sender)
+    }
+
     open override func viewDidMoveToWindow() {
         Update.begin()
         // TODO: delegate handling
