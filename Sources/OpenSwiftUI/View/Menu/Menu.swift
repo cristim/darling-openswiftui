@@ -12,7 +12,9 @@ import AppKit
 @_spi(Private)
 public import OpenSwiftUICore
 
-/// A control for presenting a menu of actions.
+/// A button-like control that opens a menu when clicked.
+///
+/// See https://developer.apple.com/documentation/swiftui/menu
 @available(OpenSwiftUI_v2_0, *)
 @available(watchOS, unavailable)
 public struct Menu<Label, Content>: View where Label: View, Content: View {
