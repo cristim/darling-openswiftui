@@ -178,6 +178,16 @@ private final class ScrollDocumentHost<Content: View>: NSHostingView<Content> {
         super.invalidateIntrinsicContentSize()
         viewport?.contentNeedsLayout()
     }
+
+    override func layout() {
+        super.layout()
+        // New lines can turn out smaller than expected, and then more of them are visible.
+        var passes = 0
+        while passes < 8, viewport?.updateLazyContainers() == true {
+            super.layout()
+            passes += 1
+        }
+    }
 }
 
 @available(OpenSwiftUI_v1_0, *)
@@ -360,8 +370,16 @@ private final class ScrollViewport<Content: View>: NSScrollView, ScrollAnchorVie
         reflectScrolledClipView(clip)
     }
 
+    /// Makes the lazy containers have what is visible. Returns whether that takes another layout.
+    func updateLazyContainers() -> Bool {
+        host.viewGraph.updateLazyContainers(visible: clip.bounds.offsetBy(dx: -host.frame.minX, dy: -host.frame.minY))
+    }
+
     override func reflectScrolledClipView(_ clipView: NSClipView) {
         super.reflectScrolledClipView(clipView)
+        if updateLazyContainers() {
+            host.needsLayout = true
+        }
         if !allowsScrolling {
             horizontalScroller?.isEnabled = false
             verticalScroller?.isEnabled = false
