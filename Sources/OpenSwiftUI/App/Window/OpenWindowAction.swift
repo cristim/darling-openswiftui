@@ -8,22 +8,10 @@ public import OpenSwiftUICore
 
 // MARK: - OpenWindowAction
 
-/// An action that presents a window.
+/// Opens windows of the app's scenes. Views get it from
+/// ``EnvironmentValues/openWindow``. Only implemented for AppKit apps.
 ///
-/// Read ``EnvironmentValues/openWindow`` from the environment and call the
-/// instance with the identifier of a scene:
-///
-///     struct NewViewerButton: View {
-///         @Environment(\.openWindow) private var openWindow
-///
-///         var body: some View {
-///             Button("New viewer") {
-///                 openWindow(id: "viewer")
-///             }
-///         }
-///     }
-///
-/// Opening windows is only implemented for AppKit apps.
+/// See https://developer.apple.com/documentation/swiftui/openwindowaction
 @available(OpenSwiftUI_v4_0, *)
 @available(tvOS, unavailable)
 @available(watchOS, unavailable)

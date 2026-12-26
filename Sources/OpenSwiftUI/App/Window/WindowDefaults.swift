@@ -20,62 +20,13 @@ import OpenSwiftUICore
 @available(visionOS, unavailable)
 extension Scene {
 
-    /// Sets a default position for a window.
+    /// Chooses where on the screen a window of this scene is first placed. The
+    /// point of the window at `position` is put on the same unit point of the main
+    /// screen's visible area. Without this modifier the window is centered.
     ///
-    /// The first time your app opens a window from a particular scene
-    /// declaration, the system places the window at the center of the screen by
-    /// default. For scene types that support multiple simultaneous windows, the
-    /// system offsets each additional window by a small amount to avoid
-    /// completely obscuring existing windows.
+    /// - Parameter position: The unit point to align.
     ///
-    /// You can override the default placement of the first window by
-    /// applying a scene modifier that indicates where to place the window
-    /// relative to the screen bounds. For example, you can request that the
-    /// system place a new window in the bottom trailing corner of the screen:
-    ///
-    ///     @main
-    ///     struct MyApp: App {
-    ///         var body: some Scene {
-    ///             WindowGroup {
-    ///                 ContentView()
-    ///             }
-    ///             .defaultPosition(.bottomTrailing)
-    ///         }
-    ///     }
-    ///
-    /// The system aligns the point in the window that corresponds to the
-    /// specified ``UnitPoint`` with the point in the screen that corresponds
-    /// to the same unit point.
-    ///
-    /// You typically use one of the predefined unit points --- like
-    /// ``UnitPoint/bottomTrailing`` in the above example --- but
-    /// you can also use a custom unit point. For example, the following
-    /// modifier aligns the point that's one quarter of the way from the
-    /// leading edge of the window with the point that's one quarter of
-    /// the way from the leading edge of the screen, while centering the
-    /// window in the y-dimension:
-    ///
-    ///     WindowGroup {
-    ///         ContentView()
-    ///     }
-    ///     .defaultPosition(UnitPoint(x: 0.25, y: 0.5))
-    ///
-    /// The modifier affects any scene type that creates windows in macOS,
-    /// namely:
-    ///
-    ///  * ``WindowGroup``
-    ///  * ``Window``
-    ///  * ``DocumentGroup``
-    ///  * ``Settings``
-    ///
-    /// The value that you provide acts only as an initial default. During state
-    /// restoration, the system restores the window to the position that it
-    /// last occupied.
-    ///
-    /// - Parameter position: A ``UnitPoint`` that specifies where to place a
-    ///   newly opened window relative to the screen bounds.
-    ///
-    /// - Returns: A scene that uses a default position for new windows.
+    /// See https://developer.apple.com/documentation/swiftui/scene/defaultposition(_:)
     nonisolated public func defaultPosition(_ position: UnitPoint) -> some Scene {
         modifier(WindowDefaultsPropertyModifier(property: .position(position)))
     }
@@ -88,101 +39,22 @@ extension Scene {
 @available(watchOS, unavailable)
 extension Scene {
 
-    /// Sets a default size for a window.
+    /// Sets the size that the content of a new window of this scene is first given.
     ///
-    /// Use this scene modifier to indicate a default initial size for a new
-    /// window that the system creates from a ``Scene`` declaration. For
-    /// example, you can request that new windows that a ``WindowGroup``
-    /// generates occupy 600 points in the x-dimension and 400 points in
-    /// the y-dimension:
+    /// - Parameter size: The initial size.
     ///
-    ///     @main
-    ///     struct MyApp: App {
-    ///         var body: some Scene {
-    ///             WindowGroup {
-    ///                 ContentView()
-    ///             }
-    ///             .defaultSize(CGSize(width: 600, height: 400))
-    ///         }
-    ///     }
-    ///
-    /// The size that you specify acts only as a default for when the window
-    /// first appears. People can later resize the window using interface
-    /// controls that the system provides. Also, during state restoration,
-    /// the system restores windows to their most recent size rather than
-    /// the default size.
-    ///
-    /// If you specify a default size that's outside the range of the window's
-    /// inherent resizability in one or both dimensions, the system clamps the
-    /// affected dimension to keep it in range. You can configure the
-    /// resizability of a scene using the
-    /// ``Scene/windowResizability(_:)``
-    /// modifier.
-    ///
-    /// The default size modifier affects any scene type that creates windows
-    /// in macOS, namely:
-    ///
-    ///  * ``WindowGroup``
-    ///  * ``Window``
-    ///  * ``DocumentGroup``
-    ///  * ``Settings``
-    ///
-    /// If you want to specify the input directly in terms of width and height,
-    /// use ``Scene/defaultSize(width:height:)`` instead.
-    ///
-    /// - Parameter size: The default size for new windows created from a scene.
-    ///
-    /// - Returns: A scene that uses a default size for new windows.
+    /// See https://developer.apple.com/documentation/swiftui/scene/defaultsize(_:)
     nonisolated public func defaultSize(_ size: CGSize) -> some Scene {
         defaultSize(width: size.width, height: size.height)
     }
 
-    /// Sets a default width and height for a window.
+    /// Sets the size that the content of a new window of this scene is first given.
     ///
-    /// Use this scene modifier to indicate a default initial size for a new
-    /// window that the system creates from a ``Scene`` declaration. For
-    /// example, you can request that new windows that a ``WindowGroup``
-    /// generates occupy 600 points in the x-dimension and 400 points in
-    /// the y-dimension:
+    /// - Parameters:
+    ///   - width: The initial width.
+    ///   - height: The initial height.
     ///
-    ///     @main
-    ///     struct MyApp: App {
-    ///         var body: some Scene {
-    ///             WindowGroup {
-    ///                 ContentView()
-    ///             }
-    ///             .defaultSize(width: 600, height: 400)
-    ///         }
-    ///     }
-    ///
-    /// The size that you specify acts only as a default for when the window
-    /// first appears. People can later resize the window using interface
-    /// controls that the system provides. Also, during state restoration,
-    /// the system restores windows to their most recent size rather than
-    /// the default size.
-    ///
-    /// If you specify a default size that's outside the range of the window's
-    /// inherent resizability in one or both dimensions, the system clamps the
-    /// affected dimension to keep it in range. You can configure the
-    /// resizability of a scene using the
-    /// ``Scene/windowResizability(_:)``
-    /// modifier.
-    ///
-    /// The default size modifier affects any scene type that creates windows
-    /// in macOS, namely:
-    ///
-    ///  * ``WindowGroup``
-    ///  * ``Window``
-    ///  * ``DocumentGroup``
-    ///  * ``Settings``
-    ///
-    /// If you want to specify the size input in terms of size instance,
-    /// use ``Scene/defaultSize(_:)`` instead.
-    ///
-    /// - Parameter width: The default width for windows created from a scene.
-    /// - Parameter height: The default height for windows created from a scene.
-    ///
-    /// - Returns: A scene that uses a default size for new windows.
+    /// See https://developer.apple.com/documentation/swiftui/scene/defaultsize(width:height:)
     nonisolated public func defaultSize(width: CGFloat, height: CGFloat) -> some Scene {
         modifier(WindowDefaultsPropertyModifier(property: .size(CGSize(width: width, height: height))))
     }
