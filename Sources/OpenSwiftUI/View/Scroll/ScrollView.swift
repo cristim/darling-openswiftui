@@ -169,6 +169,17 @@ private final class ScrollDocumentHost<Content: View>: NSHostingView<Content> {
         super.invalidateIntrinsicContentSize()
         viewport?.contentNeedsLayout()
     }
+
+    override func layout() {
+        // New lines can turn out smaller than expected, and then more of them are visible.
+        for _ in 0 ..< 8 {
+            super.layout()
+            guard viewport?.settleLazyContainers() == true else { return }
+        }
+        DispatchQueue.main.async { [weak self] in
+            self?.needsLayout = true
+        }
+    }
 }
 
 @available(OpenSwiftUI_v1_0, *)
@@ -179,6 +190,7 @@ private final class ScrollViewport<Content: View>: NSScrollView, ScrollAnchorVie
     private let document = ScrollDocumentView(frame: .zero)
     private var didFlashIndicators = false
     private var isLayingOutDocument = false
+    private var isSettlingLazyContainers = false
     var menuProvider: (@MainActor (NSEvent, NSView) -> NSMenu?)?
     var flashesIndicatorsOnAppear = false {
         didSet {
@@ -235,6 +247,12 @@ private final class ScrollViewport<Content: View>: NSScrollView, ScrollAnchorVie
 
     override func layout() {
         super.layout()
+        layoutDocumentAndScrollers()
+        makeVisibleChildren()
+        flashIndicatorsAfterLayout()
+    }
+
+    private func layoutDocumentAndScrollers() {
         let visible = clip.bounds.size
         if layoutDocument(in: visible) {
             // A newly visible legacy scroller takes space from the clip view.
@@ -244,7 +262,6 @@ private final class ScrollViewport<Content: View>: NSScrollView, ScrollAnchorVie
                 _ = layoutDocument(in: tiled)
             }
         }
-        flashIndicatorsAfterLayout()
     }
 
     override func viewDidMoveToWindow() {
@@ -313,8 +330,32 @@ private final class ScrollViewport<Content: View>: NSScrollView, ScrollAnchorVie
         reflectScrolledClipView(clip)
     }
 
+    /// Makes the lazy containers have what is visible after a layout of the content. Returns whether that takes another one.
+    func settleLazyContainers() -> Bool {
+        guard host.viewGraph.hasLazyContainers else { return false }
+        isSettlingLazyContainers = true
+        defer { isSettlingLazyContainers = false }
+        // The content is centered in its host, so its lines are only in place once the host has their new size.
+        let frame = host.frame
+        layoutDocumentAndScrollers()
+        host.updateGraph()
+        return updateLazyContainers() || host.frame != frame
+    }
+
+    private func updateLazyContainers() -> Bool {
+        host.viewGraph.updateLazyContainers(visible: clip.bounds.offsetBy(dx: -host.frame.minX, dy: -host.frame.minY))
+    }
+
+    /// The same between layouts. A layout of the content that is still to come does it itself.
+    private func makeVisibleChildren() {
+        if !isLayingOutDocument, !isSettlingLazyContainers, !host.needsLayout, updateLazyContainers() {
+            host.needsLayout = true
+        }
+    }
+
     override func reflectScrolledClipView(_ clipView: NSClipView) {
         super.reflectScrolledClipView(clipView)
+        makeVisibleChildren()
         if !allowsScrolling {
             horizontalScroller?.isEnabled = false
             verticalScroller?.isEnabled = false
