@@ -191,13 +191,18 @@ package struct _ShapeStyle_RenderedShape {
             }
             render(color: resolved)
         case let .paint(paint):
-            // Darling: only a gradient is a paint that becomes a display list shape. The opacity in scope goes into the stops,
-            // because a paint has no opacity of its own for the display list to apply.
-            guard let gradient = paint.as(type: GradientPaint.self) else {
-                _openSwiftUIUnimplementedFailure()
-            }
+            // Darling: only a gradient and an image are paints that become a display list shape. Without effects the
+            // opacity in scope goes into the paint directly; otherwise it is applied as a display list effect.
             if style.effects.isEmpty {
-                let folded = _AnyResolvedPaint(GradientPaint(gradient.gradient.multiplyingOpacity(by: opacity)))
+                let folded: AnyResolvedPaint
+                if let gradient = paint.as(type: GradientPaint.self) {
+                    folded = _AnyResolvedPaint(GradientPaint(gradient.gradient.multiplyingOpacity(by: opacity)))
+                } else if var image = paint.as(type: ImageResolvedPaint.self) {
+                    image.opacity *= opacity
+                    folded = _AnyResolvedPaint(image)
+                } else {
+                    _openSwiftUIUnimplementedFailure()
+                }
                 opacity = 1.0
                 render(paint: folded)
             } else {

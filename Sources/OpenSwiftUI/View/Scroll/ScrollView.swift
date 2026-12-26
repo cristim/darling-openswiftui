@@ -15,6 +15,20 @@ extension EnvironmentValues {
     }
 }
 
+/// Makes the context menu for a click that nothing inside a scroll view took.
+typealias ViewportMenuProvider = @MainActor (NSEvent, NSView, EnvironmentValues) -> NSMenu?
+
+private struct ViewportMenuKey: EnvironmentKey {
+    static var defaultValue: ViewportMenuProvider? { nil }
+}
+
+extension EnvironmentValues {
+    var viewportMenu: ViewportMenuProvider? {
+        get { self[ViewportMenuKey.self] }
+        set { self[ViewportMenuKey.self] = newValue }
+    }
+}
+
 extension View {
     /// Flashes visible scroll indicators when a scrollable descendant appears.
     @available(OpenSwiftUI_v5_0, *)
@@ -98,10 +112,15 @@ private struct AppKitScrollView<Content: View>: NSViewRepresentable {
         var contentEnvironment = environment
         // GUESS: scroll views inside this one do not add the same margins again.
         contentEnvironment.contentMargins = ContentMargins()
+        // A scroll view inside must not show this one's menu.
+        contentEnvironment.viewportMenu = nil
         // Scroll views inside this one inherit the behavior only for the axes this one does not scroll.
         if axes.contains(.horizontal) { contentEnvironment.scrollBounceBehavior.horizontal = .init() }
         if axes.contains(.vertical) { contentEnvironment.scrollBounceBehavior.vertical = .init() }
         viewport.host.environmentOverride = contentEnvironment
+        viewport.menuProvider = environment.viewportMenu.map { menu in
+            { event, view in menu(event, view, contentEnvironment) }
+        }
         viewport.flashesIndicatorsOnAppear = environment.flashScrollIndicatorsOnAppear
         viewport.bounceBehavior = environment.scrollBounceBehavior
         viewport.axes = axes
@@ -158,6 +177,7 @@ private final class ScrollViewport<Content: View>: NSScrollView {
     private let document = ScrollDocumentView(frame: .zero)
     private var didFlashIndicators = false
     private var isLayingOutDocument = false
+    var menuProvider: (@MainActor (NSEvent, NSView) -> NSMenu?)?
     var flashesIndicatorsOnAppear = false {
         didSet {
             #if OPENSWIFTUI_DARLING
@@ -207,10 +227,19 @@ private final class ScrollViewport<Content: View>: NSScrollView {
     }
 
     func viewportSize(width: CGFloat?, height: CGFloat?) -> CGSize {
-        let measured = measure(
-            width: width.flatMap { $0.isFinite ? $0 : nil },
-            height: height.flatMap { $0.isFinite ? $0 : nil }
+        let proposedWidth = width.flatMap { $0.isFinite ? $0 : nil }
+        let proposedHeight = height.flatMap { $0.isFinite ? $0 : nil }
+        // The parent asks before the first layout, and before layout() after a resize.
+        let known = host.visibleContainerSize
+        host.visibleContainerSize = CGSize(
+            width: proposedWidth ?? known?.width ?? 0,
+            height: proposedHeight ?? known?.height ?? 0
         )
+        defer {
+            // Measuring does not change what is on screen.
+            host.visibleContainerSize = known
+        }
+        let measured = measure(width: proposedWidth, height: proposedHeight)
         // An infinite proposal asks for the maximum size, which is unbounded.
         return CGSize(width: width ?? measured.width, height: height ?? measured.height)
     }
@@ -248,6 +277,7 @@ private final class ScrollViewport<Content: View>: NSScrollView {
     }
 
     private func contentSize(in visible: CGSize) -> CGSize {
+        host.visibleContainerSize = visible
         let measured = measure(width: visible.width, height: visible.height)
         return CGSize(
             width: axes.contains(.horizontal) && measured.width.isFinite ? max(0, measured.width) : visible.width,
@@ -289,6 +319,27 @@ private final class ScrollViewport<Content: View>: NSScrollView {
             verticalScroller?.isEnabled = false
         }
     }
+
+    // A click that no view inside takes comes up to here, from rows and from
+    // empty space.
+    @preconcurrency
+    @MainActor
+    override func menu(for event: NSEvent) -> NSMenu? {
+        menuProvider?(event, self) ?? super.menu(for: event)
+    }
+
+    // macOS asks for the menu on a Control click by itself; cocotron does not.
+    #if OPENSWIFTUI_DARLING
+    @preconcurrency
+    @MainActor
+    override func mouseDown(with event: NSEvent) {
+        if event.modifierFlags.contains(.control), let menu = menu(for: event) {
+            NSMenu.popUpContextMenu(menu, with: event, for: self)
+        } else {
+            super.mouseDown(with: event)
+        }
+    }
+    #endif
 
     override func scrollWheel(with event: NSEvent) {
         if allowsScrolling {

@@ -21,6 +21,24 @@ enum ListSelection<Value: Hashable> {
         }
     }
 
+    /// Deselects everything, where the binding allows nothing to be selected.
+    func clear() {
+        switch self {
+        case let .set(binding): binding.wrappedValue = []
+        case let .optional(binding): binding.wrappedValue = nil
+        case .unselectable, .required: break
+        }
+    }
+
+    var values: Set<Value> {
+        switch self {
+        case .unselectable: []
+        case let .set(binding): binding.wrappedValue
+        case let .optional(binding): binding.wrappedValue.map { [$0] } ?? []
+        case let .required(binding): [binding.wrappedValue]
+        }
+    }
+
     /// Applies a click on a row and returns the anchor for the next shift-click.
     func click(_ value: Value, rows: [Value], anchor: Value?, extending: Bool, toggling: Bool) -> Value {
         switch self {

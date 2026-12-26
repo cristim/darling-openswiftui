@@ -40,7 +40,12 @@ extension Section: View, MultiView, PrimitiveView where Parent: View, Content: V
     }
 
     nonisolated public static func _makeViewList(view: _GraphValue<Self>, inputs: _ViewListInputs) -> _ViewListOutputs {
-        _ViewListOutputs.groupViewList(
+        #if os(macOS)
+        if inputs.base[CollectsMenuItemsInput.self] {
+            Log.runtimeIssues("A Section in a menu isn't supported yet: only its buttons and dividers are shown")
+        }
+        #endif
+        return _ViewListOutputs.groupViewList(
             parent: view[\.header], footer: view[\.footer].value, inputs: inputs,
             isExpanded: view[\.isExpanded].value
         ) { _, inputs in
@@ -160,5 +165,23 @@ extension Section where Parent == Text, Content: View, Footer == EmptyView {
     @_disfavoredOverload
     nonisolated public init<S: StringProtocol>(_ title: S, @ViewBuilder content: () -> Content) {
         self.init(header: Text(title), content: content(), footer: EmptyView())
+    }
+}
+
+@available(OpenSwiftUI_v6_0, *)
+extension Section: PickerContent where Parent: View, Content: PickerContent, Footer: View {
+    public typealias SelectionValue = Content.SelectionValue
+
+    public var _identifiedView: some View {
+        Section<Parent, Content._IdentifiedView, Footer>(
+            header: header, content: content._identifiedView, footer: footer
+        )
+    }
+}
+
+@available(OpenSwiftUI_v6_0, *)
+extension Section where Parent == EmptyView, Content: PickerContent, Footer == EmptyView {
+    nonisolated public init<V>(@PickerBuilder<V> content: () -> Content) where V == Content.SelectionValue {
+        self.init(header: EmptyView(), content: content(), footer: EmptyView())
     }
 }
