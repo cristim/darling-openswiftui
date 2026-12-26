@@ -330,7 +330,7 @@ struct PlatformViewChild<Content: PlatformViewRepresentable>: StatefulRule {
                 )
                 let host = ViewGraph.viewRendererHost
                 #if OPENSWIFTUI_DARLING_OBSERVATION
-                let (hostView, accesses) = _withObservationCollectingStandard(attribute: attribute) {
+                let (hostView, accesses): (PlatformViewHost<Content>, StandardObservationAccessList?) = _withObservationCollectingStandard(attribute: attribute) {
                     Graph.withoutUpdate {
                         context.values.asCurrent {
                             PlatformViewHost(
