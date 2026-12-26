@@ -103,6 +103,48 @@ struct PropertyListTests {
         #expect(plist.valueWithSecondaryLookup(StringFromIntLookup.self) == "BB")
     }
 
+    private struct FillerKey<Tag>: PropertyKey {
+        static var defaultValue: Int { 0 }
+    }
+
+    /// The lookup skips a block of 16 elements when its filter rules out both keys.
+    @Test
+    func valueWithSecondaryLookupBehindOtherElements() {
+        // The filters are made of type addresses, so one key could match by chance; three hardly can.
+        check(FillerKey<Int>.self)
+        check(FillerKey<Bool>.self)
+        check(FillerKey<String>.self)
+
+        func check<Key: PropertyKey>(_ filler: Key.Type) where Key.Value == Int {
+            var plist = PropertyList()
+            for index in 1 ... 40 {
+                plist[filler] = index
+            }
+            #expect(plist.valueWithSecondaryLookup(StringFromIntLookup.self) == StringFromIntLookup.Primary.defaultValue)
+            plist = PropertyList()
+            plist[StringFromIntLookup.Primary.self] = "AA"
+            for index in 1 ... 40 {
+                plist[filler] = index
+            }
+            #expect(plist.valueWithSecondaryLookup(StringFromIntLookup.self) == "AA")
+            plist = PropertyList()
+            plist[StringFromIntLookup.Secondary.self] = 42
+            for index in 1 ... 40 {
+                plist[filler] = index
+            }
+            #expect(plist.valueWithSecondaryLookup(StringFromIntLookup.self) == "42")
+            // An override stays a list of its own inside the other one.
+            var inner = PropertyList()
+            inner[StringFromIntLookup.Primary.self] = "BB"
+            inner[filler] = 0
+            plist.override(with: inner)
+            for index in 1 ... 40 {
+                plist[filler] = index
+            }
+            #expect(plist.valueWithSecondaryLookup(StringFromIntLookup.self) == "BB")
+        }
+    }
+
     @Test
     func description() {
         var plist = PropertyList()
@@ -143,6 +185,38 @@ struct PropertyListTests {
         """#)
     }
 
+    private final class Token {}
+
+    private struct TokenKey: PropertyKey {
+        static var defaultValue: Token? { nil }
+        static func valuesEqual(_ lhs: Token?, _ rhs: Token?) -> Bool { lhs === rhs }
+    }
+
+    // 600 elements do not fit the stack buffer that the graph library uses for short lists.
+    @Test(arguments: [1, 3, 600])
+    func mergingListsWithACommonTailKeepsNothingAlive(count: Int) {
+        weak var token: Token?
+        do {
+            var common = PropertyList()
+            common[BoolKey.self] = !BoolKey.defaultValue
+            var plist1 = common
+            plist1[IntKey.self] = 42
+            var plist2 = common
+            let value = Token()
+            token = value
+            plist2[TokenKey.self] = value
+            for index in 1 ..< count {
+                plist2[StringKey.self] = "\(index)"
+            }
+            plist1.merge(plist2)
+            #expect(plist1[TokenKey.self] === value)
+            #expect(plist1[IntKey.self] == 42)
+            #expect(plist1[BoolKey.self] == !BoolKey.defaultValue)
+            #expect(plist1[StringKey.self] == (count > 1 ? "\(count - 1)" : StringKey.defaultValue))
+        }
+        #expect(token == nil)
+    }
+
     @Test
     func mayNotBeEqualDoesNotMutateIgnoredTypes() {
         var plist1 = PropertyList()
@@ -157,6 +231,74 @@ struct PropertyListTests {
 
         #expect(!plist1.mayNotBeEqual(to: plist2, ignoredTypes: ignoredTypes))
         #expect(ignoredTypes == [ObjectIdentifier(IntKey.self)])
+    }
+
+    @Test
+    func mayNotBeEqualComparesEveryElementInChain() {
+        var plist1 = PropertyList()
+        plist1[StringKey.self] = "first"
+        plist1[IntKey.self] = 1
+
+        var plist2 = PropertyList()
+        plist2[StringKey.self] = "second"
+        plist2[IntKey.self] = 1
+
+        var plist3 = PropertyList()
+        plist3[StringKey.self] = "first"
+        plist3[IntKey.self] = 1
+
+        #expect(plist1.mayNotBeEqual(to: plist2))
+        #expect(!plist1.mayNotBeEqual(to: plist3))
+    }
+
+    @Test
+    func mayNotBeEqualComparesThreeElementChain() {
+        var plist1 = PropertyList()
+        plist1[StringKey.self] = "deep1"
+        plist1[IntKey.self] = 1
+        plist1[BoolKey.self] = true
+
+        var plist2 = PropertyList()
+        plist2[StringKey.self] = "deep2"
+        plist2[IntKey.self] = 1
+        plist2[BoolKey.self] = true
+
+        #expect(plist1.mayNotBeEqual(to: plist2))
+    }
+
+    @Test
+    func mayNotBeEqualPrefersBeforeOverrideOverShadowedElement() {
+        var base1 = PropertyList()
+        base1[IntKey.self] = 1
+        var ov1 = PropertyList()
+        ov1[IntKey.self] = 10
+        base1.override(with: ov1)
+        base1[StringKey.self] = "s"
+
+        var base2 = PropertyList()
+        base2[IntKey.self] = 1
+        var ov2 = PropertyList()
+        ov2[IntKey.self] = 20
+        base2.override(with: ov2)
+        base2[StringKey.self] = "s"
+
+        #expect(base1.mayNotBeEqual(to: base2))
+
+        var shadowedBase1 = PropertyList()
+        shadowedBase1[IntKey.self] = 1
+        var sameOv1 = PropertyList()
+        sameOv1[IntKey.self] = 10
+        shadowedBase1.override(with: sameOv1)
+        shadowedBase1[StringKey.self] = "s"
+
+        var shadowedBase2 = PropertyList()
+        shadowedBase2[IntKey.self] = 2
+        var sameOv2 = PropertyList()
+        sameOv2[IntKey.self] = 10
+        shadowedBase2.override(with: sameOv2)
+        shadowedBase2[StringKey.self] = "s"
+
+        #expect(!shadowedBase1.mayNotBeEqual(to: shadowedBase2))
     }
 }
 
