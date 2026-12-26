@@ -67,7 +67,8 @@ func lazyVStackFillsTheWidth() throws {
     #expect(lazy["stack"]?.size == CGSize(width: 200, height: 37))
     #expect(markerFrames(LazyVStack { children }) == markerFrames(VStack { children }.frame(maxWidth: .infinity)))
     let ideal = markerFrames(LazyVStack(spacing: 7) { children }.background(Marker(name: "stack")).fixedSize())
-    #expect(ideal["stack"]?.size == CGSize(width: 50, height: 37))
+    // as wide as the first child, as on macOS 26.7.3
+    #expect(ideal["stack"]?.size == CGSize(width: 30, height: 37))
 }
 
 @Test
