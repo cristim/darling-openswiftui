@@ -55,8 +55,7 @@ extension AppStorage where Value: ExpressibleByNilLiteral {
         } encode: { $0 }
     }
 
-    /// Creates a property that reads and writes an optional string in user
-    /// defaults. Writing `nil` removes the key.
+    /// Stores a `String?` under `key`; the key is absent while the value is `nil`.
     ///
     /// - Parameters:
     ///   - key: The key to read and write in the store.
