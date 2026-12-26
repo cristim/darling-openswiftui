@@ -53,7 +53,8 @@ func makeMainMenu(
 
 // MARK: - AppKitCommandMenus
 
-/// The menus of the app's CommandMenus, in their order.
+/// The View menu, if the commands put anything in it, then the menus of the
+/// app's CommandMenus in their order.
 @preconcurrency
 @MainActor
 final class AppKitCommandMenus {
@@ -74,15 +75,26 @@ final class AppKitCommandMenus {
             graph.flushTransactions()
             graph.rootCommandsList?.resolveOperations(into: &resolved)
         }
+        var boxes = resolved.topLevelCommands
+        let viewMenu = CommandGroupPlacementBox(placement: .sidebar)
+        if resolved.storage[viewMenu] != nil {
+            boxes.insert(viewMenu, at: 0)
+        }
         let previous = menus
-        menus = resolved.topLevelCommands.compactMap { box in
+        menus = boxes.compactMap { box in
             guard let accumulator = resolved.storage[box] else {
                 return nil
             }
             let existing = menus.first { $0.id == box.placement.id }
-            let menu = existing ?? AppKitCommandMenu(id: box.placement.id, menus: self)
+            let isViewMenu = box == viewMenu
+            let menu = existing ?? AppKitCommandMenu(
+                id: box.placement.id,
+                menus: self,
+                // Its items go to the responder chain, which enables them.
+                autoenablesItems: isViewMenu
+            )
             menu.setContent(
-                title: box.placement.name.resolveString(in: EnvironmentValues()),
+                title: isViewMenu ? "View" : box.placement.name.resolveString(in: EnvironmentValues()),
                 content: accumulator.result.viewContent
             )
             if existing == nil {
@@ -118,7 +130,7 @@ final class AppKitCommandMenus {
 
 // MARK: - AppKitCommandMenu
 
-/// One CommandMenu. It builds its items again only when AppKit asks before
+/// One menu of the commands. It builds its items again only when AppKit asks before
 /// showing the menu or searching it for a key equivalent: AppKit validates and
 /// walks a copy of the items, which must not change under it.
 @preconcurrency
@@ -131,14 +143,14 @@ final class AppKitCommandMenu: NSObject, NSMenuDelegate {
     private var entries: [MenuEntry] = []
     private unowned let menus: AppKitCommandMenus
 
-    init(id: UUID, menus: AppKitCommandMenus) {
+    init(id: UUID, menus: AppKitCommandMenus, autoenablesItems: Bool) {
         self.id = id
         self.menus = menus
         super.init()
         item.submenu = submenu
         submenu.delegate = self
-        // rebuild() sets what is enabled.
-        submenu.autoenablesItems = false
+        // Without it, rebuild() sets what is enabled.
+        submenu.autoenablesItems = autoenablesItems
     }
 
     /// Cuts the menu's unretained references to this object, which the bar may
@@ -187,10 +199,27 @@ final class AppKitCommandMenu: NSObject, NSMenuDelegate {
         return false
     }
 
+    // Asked by a menu that enables its items itself, which would otherwise
+    // enable every button: this object has its action. Darling declares the
+    // method on NSObject and macOS in a protocol, see below.
+    #if OPENSWIFTUI_DARLING
+    override func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        let tag = menuItem.tag
+        return MainActor.assumeIsolated { isEntryEnabled(tag) }
+    }
+    #endif
+
+    private func isEntryEnabled(_ tag: Int) -> Bool {
+        guard entries.indices.contains(tag), case let .item(_, _, isEnabled, _) = entries[tag] else {
+            return false
+        }
+        return isEnabled
+    }
+
     @objc
     func performEntry(_ sender: NSMenuItem) {
         guard entries.indices.contains(sender.tag),
-              case let .item(_, _, _, perform) = entries[sender.tag]
+              case let .item(_, _, _, .perform(perform)) = entries[sender.tag]
         else {
             return
         }
@@ -198,13 +227,21 @@ final class AppKitCommandMenu: NSObject, NSMenuDelegate {
     }
 }
 
+#if !OPENSWIFTUI_DARLING
+extension AppKitCommandMenu: NSMenuItemValidation {
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        isEntryEnabled(menuItem.tag)
+    }
+}
+#endif
+
 // MARK: - makeMenuItem
 
-/// The menu item of an entry. Its closure is run through `target` and `action`.
+/// The menu item of an entry. A closure is run through `target` and `action`.
 @preconcurrency
 @MainActor
 func makeMenuItem(_ entry: MenuEntry, tag: Int, target: AnyObject, action: Selector) -> NSMenuItem {
-    guard case let .item(title, shortcut, isEnabled, _) = entry else {
+    guard case let .item(title, shortcut, isEnabled, entryAction) = entry else {
         return .separator()
     }
     let item = NSMenuItem(
@@ -221,8 +258,13 @@ func makeMenuItem(_ entry: MenuEntry, tag: Int, target: AnyObject, action: Selec
         item.keyEquivalentModifierMask = mask
         #endif
     }
-    item.target = target
-    item.action = action
+    switch entryAction {
+    case .perform:
+        item.target = target
+        item.action = action
+    case let .send(selector):
+        item.action = selector
+    }
     item.tag = tag
     item.isEnabled = isEnabled
     return item
