@@ -29,7 +29,7 @@ public struct FocusedValue<Value>: DynamicProperty {
     @usableFromInline
     internal var content: FocusedValue<Value>.Content
 
-    /// Reads the value stored under `keyPath`.
+    /// A new property wrapper for the given key path.
     public init(_ keyPath: KeyPath<FocusedValues, Value?>) {
         content = .keyPath(keyPath)
     }
@@ -79,7 +79,7 @@ public struct FocusedBinding<Value>: DynamicProperty {
     @usableFromInline
     internal var content: FocusedBinding<Value>.Content
 
-    /// Reads the binding stored under `keyPath`.
+    /// A new property wrapper for the given key path.
     public init(_ keyPath: KeyPath<FocusedValues, Binding<Value>?>) {
         content = .keyPath(keyPath)
     }

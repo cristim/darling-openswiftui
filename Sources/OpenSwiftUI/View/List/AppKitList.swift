@@ -231,11 +231,13 @@ extension ListRows: View {
     @MainActor
     private func selectableRow(_ row: Row, rows: [Row]) -> some View {
         let selected = row.selectionValue.map { selection.contains($0) } ?? false
-        let background = rowBackground(selected: selected, index: row.index)
+        let customBackground = row.content[ListRowBackgroundTraitKey.self]
+        let background = rowBackground(selected: selected, index: row.index, hasCustom: customBackground != nil)
         let badge = row.content[BadgeTraitKey.self]
+        let margin: CGFloat = style.insetsRows ? 8 : 0
         // Always the same stacks, so that a row keeps its state when its badge comes or goes.
         // The inner one keeps a Divider row horizontal.
-        let view = HStack(spacing: 8) {
+        let content = HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 0) { tintedRowContent(row) }
                 .frame(maxWidth: .infinity, alignment: .leading)
             if badge != 0 {
@@ -245,9 +247,12 @@ extension ListRows: View {
                     .accessibilityLabel(String(badge))
             }
         }
-            .padding(.horizontal, style.insetsRows ? 8 : 0)
-            .frame(maxWidth: .infinity, minHeight: max(0, minimumRowHeight), alignment: .leading)
+        let view = separatedRow(row, content: content
+            .padding(row.content[ListRowInsetsTraitKey.self]
+                ?? EdgeInsets(top: 0, leading: margin, bottom: 0, trailing: margin))
+            .frame(maxWidth: .infinity, minHeight: max(0, minimumRowHeight), alignment: .leading))
             .background(rowHighlight(background), alignment: .center)
+            .background(customBackground, alignment: .center)
             .background(rowMarker(row.selectionValue), alignment: .center)
         if let value = row.selectionValue, selection.isSelectable, isEnabled {
             view.contentShape(Rectangle()).gesture(
@@ -286,6 +291,23 @@ extension ListRows: View {
         }
     }
 
+    // The row keeps one structure with or without edges and tint, so a change keeps its state.
+    @ViewBuilder
+    private func separatedRow<Content: View>(_ row: Row, content: Content) -> some View {
+        if #available(OpenSwiftUI_v4_0, *) {
+            let separators = row.content[ListRowSeparatorTraitKey.self]
+            let edges = (separators.top == .visible ? [VerticalEdge.top] : [])
+                + (separators.bottom == .visible ? [.bottom] : [])
+            // Not `ListRowSeparatorLayout(edges:) { }`: see VSplitView's use of _LayoutRoot.
+            _VariadicView.Tree(_LayoutRoot(ListRowSeparatorLayout(edges: edges))) {
+                content
+                ForEach(edges, id: \.self) { _ in Color(NSColor.separatorColor) }
+            }
+        } else {
+            content
+        }
+    }
+
     @ViewBuilder
     private func rowMarker(_ value: Value?) -> some View {
         if let contextMenu, let value {
@@ -320,11 +342,11 @@ extension ListRows: View {
         }
     }
 
-    private func rowBackground(selected: Bool, index: Int) -> Color {
+    private func rowBackground(selected: Bool, index: Int, hasCustom: Bool) -> Color {
         if selected {
             return Color(NSColor.selectedContentBackgroundColor)
         }
-        if (alternatesRows ?? style.alternatesRows) == true {
+        if !hasCustom, (alternatesRows ?? style.alternatesRows) == true {
             let palette: [NSColor]? = NSColor.alternatingContentBackgroundColors
             if let colors = palette, !colors.isEmpty {
                 return Color(colors[index % colors.count])

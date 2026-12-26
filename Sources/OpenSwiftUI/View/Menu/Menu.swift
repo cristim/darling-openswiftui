@@ -12,9 +12,7 @@ import AppKit
 @_spi(Private)
 public import OpenSwiftUICore
 
-/// A button-like control that opens a menu when clicked.
-///
-/// See https://developer.apple.com/documentation/swiftui/menu
+/// A control for presenting a menu of actions.
 @available(OpenSwiftUI_v2_0, *)
 @available(watchOS, unavailable)
 public struct Menu<Label, Content>: View where Label: View, Content: View {
@@ -23,7 +21,7 @@ public struct Menu<Label, Content>: View where Label: View, Content: View {
     @Environment(\.collectsMenuItems) private var collectsMenuItems
     @Environment(\.isEnabled) private var isEnabled
 
-    /// A menu that opens from whatever `label` draws.
+    /// Creates a menu with a custom label.
     nonisolated public init(@ViewBuilder content: () -> Content, @ViewBuilder label: () -> Label) {
         self.content = content()
         self.label = label()
