@@ -90,6 +90,18 @@ extension AppStorage where Value: ExpressibleByNilLiteral {
             defaults.object(forKey: key) == nil ? nil : defaults.integer(forKey: key)
         } encode: { $0 }
     }
+
+    /// Stores a `String?` under `key`; the key is absent while the value is `nil`.
+    ///
+    /// - Parameters:
+    ///   - key: The key to read and write in the store.
+    ///   - store: The user defaults store. When `nil`, the store from the
+    ///     environment or the standard store is used.
+    public init(_ key: String, store: UserDefaults? = nil) where Value == String? {
+        location = UserDefaultLocation(key: key, explicitStore: store) { defaults, key in
+            defaults.string(forKey: key)
+        } encode: { $0 }
+    }
 }
 
 @usableFromInline
