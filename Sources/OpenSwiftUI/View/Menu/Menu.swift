@@ -65,6 +65,105 @@ public struct Menu<Label, Content>: View where Label: View, Content: View {
     }
 }
 
+// The condition is on each initializer, not on the extension: it is part of the exported name.
+@available(OpenSwiftUI_v2_0, *)
+extension Menu {
+    /// Creates a menu whose label is a localized text.
+    nonisolated public init(
+        _ titleKey: LocalizedStringKey,
+        @ViewBuilder content: () -> Content
+    ) where Label == Text {
+        self.init(content: content) { Text(titleKey) }
+    }
+
+    /// Creates a menu whose label is a text.
+    @_disfavoredOverload
+    nonisolated public init<S>(
+        _ title: S,
+        @ViewBuilder content: () -> Content
+    ) where Label == Text, S: StringProtocol {
+        self.init(content: content) { Text(title) }
+    }
+}
+
+@available(OpenSwiftUI_v2_0, *)
+extension Menu where Label == Text {
+    /// Creates a menu with a primary action whose label is a localized text.
+    @available(OpenSwiftUI_v3_0, *)
+    nonisolated public init(
+        _ titleKey: LocalizedStringKey,
+        @ViewBuilder content: () -> Content,
+        primaryAction: @escaping () -> Void
+    ) {
+        self.init(content: content, label: { Text(titleKey) }, primaryAction: primaryAction)
+    }
+
+    /// Creates a menu with a primary action whose label is a text.
+    @available(OpenSwiftUI_v3_0, *)
+    @_disfavoredOverload
+    nonisolated public init<S>(
+        _ title: S,
+        @ViewBuilder content: () -> Content,
+        primaryAction: @escaping () -> Void
+    ) where S: StringProtocol {
+        self.init(content: content, label: { Text(title) }, primaryAction: primaryAction)
+    }
+}
+
+@available(OpenSwiftUI_v2_0, *)
+extension Menu where Label == OpenSwiftUI.Label<Text, Image> {
+    /// Creates a menu whose label is a localized text and a symbol.
+    nonisolated public init(
+        _ titleKey: LocalizedStringKey,
+        systemImage: String,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.init(content: content) { OpenSwiftUI.Label(titleKey, systemImage: systemImage) }
+    }
+
+    /// Creates a menu whose label is a text and a symbol.
+    @_disfavoredOverload
+    nonisolated public init<S>(
+        _ title: S,
+        systemImage: String,
+        @ViewBuilder content: () -> Content
+    ) where S: StringProtocol {
+        self.init(content: content) { OpenSwiftUI.Label(title, systemImage: systemImage) }
+    }
+}
+
+@available(OpenSwiftUI_v3_0, *)
+extension Menu where Label == OpenSwiftUI.Label<Text, Image> {
+    /// Creates a menu with a primary action whose label is a localized text and a symbol.
+    nonisolated public init(
+        _ titleKey: LocalizedStringKey,
+        systemImage: String,
+        @ViewBuilder content: () -> Content,
+        primaryAction: @escaping () -> Void
+    ) {
+        self.init(
+            content: content,
+            label: { OpenSwiftUI.Label(titleKey, systemImage: systemImage) },
+            primaryAction: primaryAction
+        )
+    }
+
+    /// Creates a menu with a primary action whose label is a text and a symbol.
+    @_disfavoredOverload
+    nonisolated public init<S>(
+        _ title: S,
+        systemImage: String,
+        @ViewBuilder content: () -> Content,
+        primaryAction: @escaping () -> Void
+    ) where S: StringProtocol {
+        self.init(
+            content: content,
+            label: { OpenSwiftUI.Label(title, systemImage: systemImage) },
+            primaryAction: primaryAction
+        )
+    }
+}
+
 @available(OpenSwiftUI_v2_0, *)
 extension Menu where Label == MenuStyleConfiguration.Label, Content == MenuStyleConfiguration.Content {
     /// Creates the menu that a style was asked to draw.
@@ -87,7 +186,7 @@ struct MenuControl<Label: View>: View {
     var label: Label
     var content: AnyView
     var primaryAction: (() -> Void)?
-    private let showsIndicator = true
+    @Environment(\.showsMenuIndicator) private var showsIndicator
     @Environment(\.buttonStyles) private var buttonStyles
     @Environment(\.isEnabled) private var isEnabled
 

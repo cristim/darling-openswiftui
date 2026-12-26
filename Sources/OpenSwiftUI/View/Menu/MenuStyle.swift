@@ -153,4 +153,84 @@ struct ResolvedMenuStyle: StyleableView {
         MenuStyleModifier(style: DefaultMenuStyle())
     }
 }
+
+// MARK: - Indicator
+
+@available(OpenSwiftUI_v3_0, *)
+private struct MenuIndicatorVisibilityKey: EnvironmentKey {
+    static var defaultValue: Visibility { .automatic }
+}
+
+@available(OpenSwiftUI_v3_0, *)
+extension EnvironmentValues {
+    /// The visibility to apply to the indicators of menus within a view.
+    @available(tvOS, unavailable)
+    @available(watchOS, unavailable)
+    public var menuIndicatorVisibility: Visibility {
+        get { self[MenuIndicatorVisibilityKey.self] }
+        set { self[MenuIndicatorVisibilityKey.self] = newValue }
+    }
+}
+
+@available(OpenSwiftUI_v3_0, *)
+extension View {
+    /// Sets the menu indicator visibility for menus within this view.
+    @available(tvOS, unavailable)
+    @available(watchOS, unavailable)
+    nonisolated public func menuIndicator(_ visibility: Visibility) -> some View {
+        environment(\.menuIndicatorVisibility, visibility)
+    }
+}
+
+extension EnvironmentValues {
+    var showsMenuIndicator: Bool {
+        if #available(OpenSwiftUI_v3_0, *) {
+            menuIndicatorVisibility != .hidden
+        } else {
+            true
+        }
+    }
+}
+
+// MARK: - Order
+
+/// The order in which a menu presents its content. On macOS a menu always has the fixed order, so there it only
+/// reaches the environment.
+@available(OpenSwiftUI_v4_0, *)
+public struct MenuOrder: Equatable, Hashable, Sendable {
+    private enum Value: Hashable, Sendable {
+        case automatic
+        case fixed
+    }
+
+    private let value: Value
+
+    /// The ordering of the menu chosen by the system for the current context.
+    public static let automatic = MenuOrder(value: .automatic)
+
+    /// Order items from top to bottom.
+    public static let fixed = MenuOrder(value: .fixed)
+}
+
+@available(OpenSwiftUI_v4_0, *)
+private struct MenuOrderKey: EnvironmentKey {
+    static var defaultValue: MenuOrder { .automatic }
+}
+
+@available(OpenSwiftUI_v4_0, *)
+extension EnvironmentValues {
+    /// The preferred order of items for menus presented from this view.
+    public var menuOrder: MenuOrder {
+        get { self[MenuOrderKey.self] }
+        set { self[MenuOrderKey.self] = newValue }
+    }
+}
+
+@available(OpenSwiftUI_v4_0, *)
+extension View {
+    /// Sets the preferred order of items for menus presented from this view.
+    nonisolated public func menuOrder(_ order: MenuOrder) -> some View {
+        environment(\.menuOrder, order)
+    }
+}
 #endif
