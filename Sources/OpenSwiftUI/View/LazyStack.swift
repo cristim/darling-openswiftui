@@ -7,8 +7,8 @@ public import OpenSwiftUICore
 ///
 /// The stack takes the whole proposed width and aligns its children in it.
 ///
-/// Unlike Apple's, this stack creates all of its child views at once, as ``VStack`` does, so `onAppear` runs
-/// for every child, on screen or not.
+/// In a scroll view it creates its child views as they become visible, and keeps them.
+/// Unlike Apple's, it does not send `onDisappear` when they scroll away.
 @available(OpenSwiftUI_v2_0, *)
 public struct LazyVStack<Content: View>: View {
     private let alignment: HorizontalAlignment
@@ -35,8 +35,13 @@ public struct LazyVStack<Content: View>: View {
 
     @MainActor
     public var body: some View {
-        VStack(alignment: alignment, spacing: spacing) { content }
-            .frame(maxWidth: .infinity, alignment: Alignment(horizontal: alignment, vertical: .center))
+        LazyLinesView<VerticalStack, Content>(
+            isVertical: true,
+            tracks: nil,
+            alignment: Alignment(horizontal: alignment, vertical: .center),
+            spacing: spacing,
+            content: content
+        )
     }
 }
 
@@ -47,8 +52,8 @@ extension LazyVStack: Sendable {}
 ///
 /// The stack takes the whole proposed height and aligns its children in it.
 ///
-/// Unlike Apple's, this stack creates all of its child views at once, as ``HStack`` does, so `onAppear` runs
-/// for every child, on screen or not.
+/// In a scroll view it creates its child views as they become visible, and keeps them.
+/// Unlike Apple's, it does not send `onDisappear` when they scroll away.
 @available(OpenSwiftUI_v2_0, *)
 public struct LazyHStack<Content: View>: View {
     private let alignment: VerticalAlignment
@@ -75,12 +80,13 @@ public struct LazyHStack<Content: View>: View {
 
     @MainActor
     public var body: some View {
-        HStack(alignment: alignment, spacing: spacing) { content }
-            // The frame's own text baselines are at its bottom edge, below which the text would hang.
-            .frame(maxHeight: .infinity, alignment: Alignment(
-                horizontal: .center,
-                vertical: alignment == .top || alignment == .bottom ? alignment : .center
-            ))
+        LazyLinesView<HorizontalStack, Content>(
+            isVertical: false,
+            tracks: nil,
+            alignment: Alignment(horizontal: .center, vertical: alignment),
+            spacing: spacing,
+            content: content
+        )
     }
 }
 
