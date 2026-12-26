@@ -8,11 +8,11 @@ import AppKit
 import Testing
 
 private struct ProminenceReader: View {
-    @Environment(\.borderedButtonProminence) private var prominence
-    let report: (Bool?) -> Void
+    @Environment(\.buttonStyles) private var styles
+    let report: ((any PrimitiveButtonStyle)?) -> Void
 
     var body: some View {
-        report(prominence)
+        report(styles.last)
         return Color.clear
     }
 }
@@ -21,7 +21,7 @@ private struct ProminenceReader: View {
 struct AccessoryBarButtonStyleTests {
     @Test
     func buttonsUnderTheStyleGetThePlainPlatter() {
-        var seen: [Bool?] = []
+        var seen: [(any PrimitiveButtonStyle)?] = []
         let frame = CGRect(x: 0, y: 0, width: 100, height: 100)
         let host = NSHostingView(rootView: ProminenceReader { seen.append($0) }.buttonStyle(.accessoryBar))
         host.frame = frame
@@ -31,7 +31,7 @@ struct AccessoryBarButtonStyleTests {
         defer { window.close() }
 
         host.layoutSubtreeIfNeeded()
-        #expect(seen.last == .some(false))
+        #expect(seen.last is AccessoryBarButtonStyle)
     }
 }
 #endif

@@ -9,12 +9,35 @@
 #include <dlfcn.h>
 
 #if OPENSWIFTUI_TARGET_OS_DARWIN
+#include <dispatch/dispatch.h>
 
 void abort_report_np(const char*, ...);
 
 void* OpenSwiftUILibrary();
 void * getOpenSwiftUIGlueClassSymbolLoc();
 void * getOpenSwiftUIGlue2ClassSymbolLoc();
+
+static void *lookupOpenSwiftUIGlueSymbol(const char *symbol) {
+    void *ptr = NULL;
+    void *library = OpenSwiftUILibrary();
+    if (library != NULL) {
+        ptr = dlsym(library, symbol);
+    }
+#if OPENSWIFTUI_DARLING
+    if (ptr == NULL) {
+        void *fallback = dlopen("/System/Library/Frameworks/SwiftUI.framework/SwiftUI", RTLD_LAZY | RTLD_LOCAL);
+        if (fallback != NULL) {
+            ptr = dlsym(fallback, symbol);
+        }
+    }
+#endif
+    if (ptr == NULL) {
+        const char *error = dlerror();
+        abort_report_np("%s", error != NULL ? error : symbol);
+    }
+    (void)dlerror();
+    return ptr;
+}
 
 id _initializeCoreGlue() {
     void *location = getOpenSwiftUIGlueClassSymbolLoc();
@@ -31,32 +54,20 @@ id _initializeCoreGlue2() {
 }
 
 void *getOpenSwiftUIGlueClassSymbolLoc() {
+    static dispatch_once_t onceToken;
     static void *ptr;
-    if (ptr == NULL) {
-        @try {
-            ptr = dlsym(OpenSwiftUILibrary(), "OpenSwiftUIGlueClass");
-        } @finally {
-        }
-    }
-    if (ptr == NULL) {
-        const char *error = dlerror();
-        abort_report_np("%s", error);
-    }
+    dispatch_once(&onceToken, ^{
+        ptr = lookupOpenSwiftUIGlueSymbol("OpenSwiftUIGlueClass");
+    });
     return ptr;
 }
 
 void *getOpenSwiftUIGlue2ClassSymbolLoc() {
+    static dispatch_once_t onceToken;
     static void *ptr;
-    if (ptr == NULL) {
-        @try {
-            ptr = dlsym(OpenSwiftUILibrary(), "OpenSwiftUIGlue2Class");
-        } @finally {
-        }
-    }
-    if (ptr == NULL) {
-        const char *error = dlerror();
-        abort_report_np("%s", error);
-    }
+    dispatch_once(&onceToken, ^{
+        ptr = lookupOpenSwiftUIGlueSymbol("OpenSwiftUIGlue2Class");
+    });
     return ptr;
 }
 
