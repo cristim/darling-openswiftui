@@ -110,8 +110,8 @@ struct VerticalAlignmentTests {
     @Test
     func aContainerHasTheBaselinesOfItsFirstAndLastText() {
         let children: [CGFloat?] = [35, 15, nil, 55, 40]
-        #expect(VerticalAlignment.firstTextBaseline.key.combineExplicit(children) == 15)
-        #expect(VerticalAlignment.lastTextBaseline.key.combineExplicit(children) == 55)
-        #expect(VerticalAlignment.lastTextBaseline.key.combineExplicit([nil, nil]) == nil)
+        #expect(VerticalAlignment.firstTextBaseline.combineExplicit(children) == 15)
+        #expect(VerticalAlignment.lastTextBaseline.combineExplicit(children) == 55)
+        #expect(VerticalAlignment.lastTextBaseline.combineExplicit([nil, nil]) == nil)
     }
 }
