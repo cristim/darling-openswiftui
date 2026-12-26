@@ -188,11 +188,10 @@ package func _withObservationTracking<T, E: Error>(
 }
 
 @inline(__always)
-package func _withObservation<V, T, E: Error>(
+package func _withObservationCollectingStandard<V, T, E: Error>(
     attribute: Attribute<V>,
-    standardSlot: StandardObservationSlot?,
     do work: () throws(E) -> T
-) throws(E) -> T {
+) throws(E) -> (value: T, standardAccessList: StandardObservationAccessList?) {
     let previousAccessLists = ObservationRegistrar.latestAccessLists
     ObservationRegistrar.latestAccessLists = []
     defer { ObservationRegistrar.latestAccessLists = previousAccessLists }
@@ -201,6 +200,19 @@ package func _withObservation<V, T, E: Error>(
     for accessList in ObservationRegistrar.latestAccessLists {
         installObservationSlow(accessList: accessList, attribute: attribute)
     }
+    return (result, standardAccessList)
+}
+
+@inline(__always)
+package func _withObservation<V, T, E: Error>(
+    attribute: Attribute<V>,
+    standardSlot: StandardObservationSlot?,
+    do work: () throws(E) -> T
+) throws(E) -> T {
+    let (result, standardAccessList) = try _withObservationCollectingStandard(
+        attribute: attribute,
+        do: work
+    )
     if let standardSlot {
         _installStandardObservation(
             accessList: standardAccessList,

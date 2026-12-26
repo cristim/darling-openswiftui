@@ -20,6 +20,7 @@ public struct SymbolVariableValueMode: Equatable, Sendable {
 
 // MARK: - EnvironmentValues + symbolVariableValueMode
 
+@available(OpenSwiftUI_v7_0, *)
 private struct SymbolVariableValueModeKey: EnvironmentKey {
     static let defaultValue: SymbolVariableValueMode? = nil
 }
