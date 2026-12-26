@@ -271,8 +271,9 @@ private final class ScrollViewport<Content: View>: NSScrollView, ScrollAnchorVie
     override func layout() {
         super.layout()
         let visible = clip.bounds.size
-        if layoutDocument(in: visible) {
+        if layoutDocument(in: visible), hasVerticalScroller || hasHorizontalScroller {
             // A newly visible legacy scroller takes space from the clip view.
+            // Without scrollers, tile() is unneeded and resets clip origin on Darling.
             tile()
             let tiled = clip.bounds.size
             if tiled != visible {
