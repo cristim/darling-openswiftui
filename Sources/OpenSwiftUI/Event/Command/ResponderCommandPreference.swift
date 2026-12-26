@@ -73,15 +73,19 @@ struct ResponderCommandsKey: HostPreferenceKey {
 @available(watchOS, unavailable)
 @available(visionOS, unavailable)
 extension View {
-    /// Handles the command `selector` while focus is on this view or inside it.
-    /// When nested views handle the same selector, the innermost one gets it.
+    /// Adds an action to perform in response to the given selector.
+    ///
+    /// This view or one of the views it contains must be in focus in order
+    /// for the action to trigger. Other actions for the same command
+    /// on views *closer* to the view in focus take priority, potentially
+    /// overriding this action.
     ///
     /// - Parameters:
-    ///   - selector: The Objective-C selector of the command.
-    ///   - action: Called when the command is sent. With `nil` the selector stays
-    ///     registered but the command is not valid.
+    ///   - selector: The selector to register for `action`.
+    ///   - action: The action to perform. If `action` is `nil`, `command`
+    ///     keeps its association with this view but doesn't trigger.
     ///
-    /// See https://developer.apple.com/documentation/swiftui/view/oncommand(_:perform:)
+    /// - Returns: A view that triggers `action` when the `command` occurs.
     nonisolated public func onCommand(_ selector: Selector, perform action: (() -> Void)?) -> some View {
         #if os(macOS)
         modifier(OnCommandModifier(command: selector, action: StandardCommandAction(action: action)))
