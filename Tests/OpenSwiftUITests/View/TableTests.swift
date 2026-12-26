@@ -146,12 +146,50 @@ struct TableTests {
             TableColumn("Score", value: \Row.score) { Text(verbatim: String($0.score)) }
         }
         let fields = Dictionary(uniqueKeysWithValues: Mirror(reflecting: table).children.map { ($0.label, $0.value) })
-        let kept = try #require(fields["selection"] as? Binding<Set<Int>>)
+        guard case let .set(kept) = try #require(fields["selection"] as? ListSelection<Int>) else {
+            Issue.record("the Set binding is not kept as a set selection")
+            return
+        }
         let sorting = try #require(fields["sorting"] as? TableSorting)
 
         sorting.activate(KeyPathComparator(\Row.score))
         #expect(order.first == KeyPathComparator(\Row.score))
         #expect(kept.wrappedValue == [2])
+    }
+
+    @Test
+    func tableStyleReachesTheEnvironmentOnlyWhenInset() throws {
+        struct OtherStyle: TableStyle {
+            func makeBody(configuration: Configuration) -> some View { EmptyView() }
+        }
+        typealias Written = ModifiedContent<Text, _EnvironmentKeyWritingModifier<InsetTableStyle?>>
+
+        let inset = try #require(Text(verbatim: "").tableStyle(.inset) as? Written)
+        #expect(inset.modifier.value != nil)
+        let other = try #require(Text(verbatim: "").tableStyle(OtherStyle()) as? Written)
+        #expect(other.modifier.value == nil)
+    }
+
+    @Test
+    func rowAlternationComesFromTheSettingThenTheStyle() {
+        let striped = InsetTableStyle()
+        let plain = InsetTableStyle(alternatesRowBackgrounds: false)
+
+        #expect(TableAppearance(style: nil, alternatingRows: nil).alternatesRows)
+        #expect(TableAppearance(style: striped, alternatingRows: nil).alternatesRows)
+        #expect(!TableAppearance(style: plain, alternatingRows: nil).alternatesRows)
+        #expect(TableAppearance(style: plain, alternatingRows: true).alternatesRows)
+        #expect(!TableAppearance(style: nil, alternatingRows: false).alternatesRows)
+    }
+
+    @Test
+    func insetColumnsLeaveRoomOnBothSides() {
+        let columns = [TableColumnWidth(), TableColumnWidth()]
+        let inset = TableAppearance(style: InsetTableStyle(), alternatingRows: nil)
+        let plain = TableAppearance(style: nil, alternatingRows: nil)
+
+        #expect(inset.columnWidths(columns, resized: [:], available: 400) == [184, 184])
+        #expect(plain.columnWidths(columns, resized: [:], available: 400) == [200, 200])
     }
 }
 #endif
