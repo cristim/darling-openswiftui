@@ -128,17 +128,16 @@ private struct AnchorTransform<AnchorValue, Key>: Rule, AsyncAttribute where Key
 
 @available(OpenSwiftUI_v1_0, *)
 extension View {
-    /// Sets a value for the specified preference key, the value is a function
-    /// of a geometry value tied to the current coordinate space, allowing
-    /// readers of the value to convert the geometry to their local
-    /// coordinates.
+    /// Sets the preference `key` to what `transform` makes of an anchor for a
+    /// geometry value of this view. Readers resolve the anchor in their own
+    /// coordinate space.
     ///
     /// - Parameters:
-    ///   - key: The preference key type.
-    ///   - value: The geometry value in the current coordinate space.
-    ///   - transform: The function to produce the preference value.
+    ///   - key: The preference key.
+    ///   - value: The geometry the anchor stands for.
+    ///   - transform: Turns the anchor into the preference value.
     ///
-    /// - Returns: A new version of the view that writes the preference.
+    /// See https://developer.apple.com/documentation/swiftui/view/anchorpreference(key:value:transform:)
     nonisolated public func anchorPreference<A, K>(
         key _: K.Type = K.self,
         value: Anchor<A>.Source,
@@ -147,15 +146,15 @@ extension View {
         modifier(_AnchorWritingModifier<A, K>(anchor: value, transform: transform))
     }
 
-    /// Changes the value of the specified preference key with a function of a
-    /// geometry value tied to the current coordinate space.
+    /// Like `anchorPreference`, but `transform` edits the value the content already
+    /// has for `key`.
     ///
     /// - Parameters:
-    ///   - key: The preference key type.
-    ///   - value: The geometry value in the current coordinate space.
-    ///   - transform: The function that updates the preference value.
+    ///   - key: The preference key.
+    ///   - value: The geometry the anchor stands for.
+    ///   - transform: Edits the value, given the anchor.
     ///
-    /// - Returns: A new version of the view that writes the preference.
+    /// See https://developer.apple.com/documentation/swiftui/view/transformanchorpreference(key:value:transform:)
     nonisolated public func transformAnchorPreference<A, K>(
         key _: K.Type = K.self,
         value: Anchor<A>.Source,

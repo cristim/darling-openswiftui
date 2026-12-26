@@ -116,18 +116,14 @@ private struct AlignedPreferenceLayerModifier<Order, Key, Content>: ViewModifier
 
 @available(OpenSwiftUI_v1_0, *)
 extension View {
-    /// Reads the specified preference value from the view, using it to
-    /// produce a second view that is applied as an overlay to the original
-    /// view.
-    ///
-    /// The overlay is centered on the view.
+    /// Puts a view in front of this one, built from the value this view has for `key`,
+    /// or from the key's default when it sets none. The two are centered.
     ///
     /// - Parameters:
-    ///   - key: The preference key type whose value is to be read.
-    ///   - transform: A function that produces the overlay from the preference
-    ///     value of this view, or the default value if it sets none.
+    ///   - key: The preference key to read.
+    ///   - transform: Builds the second view from the value.
     ///
-    /// - Returns: A view that layers a second view in front of this view.
+    /// See https://developer.apple.com/documentation/swiftui/view/overlaypreferencevalue(_:_:)
     @inlinable
     nonisolated public func overlayPreferenceValue<Key, T>(
         _ key: Key.Type = Key.self,
@@ -136,18 +132,14 @@ extension View {
         modifier(_OverlayPreferenceModifier<Key, T>(transform: transform))
     }
 
-    /// Reads the specified preference value from the view, using it to
-    /// produce a second view that is applied as the background of the original
-    /// view.
-    ///
-    /// The background is centered on the view.
+    /// Puts a view behind this one, built from the value this view has for `key`,
+    /// or from the key's default when it sets none. The two are centered.
     ///
     /// - Parameters:
-    ///   - key: The preference key type whose value is to be read.
-    ///   - transform: A function that produces the background from the
-    ///     preference value of this view, or the default value if it sets none.
+    ///   - key: The preference key to read.
+    ///   - transform: Builds the second view from the value.
     ///
-    /// - Returns: A view that layers a second view behind this view.
+    /// See https://developer.apple.com/documentation/swiftui/view/backgroundpreferencevalue(_:_:)
     @inlinable
     nonisolated public func backgroundPreferenceValue<Key, T>(
         _ key: Key.Type = Key.self,
@@ -159,17 +151,15 @@ extension View {
 
 @available(OpenSwiftUI_v4_0, *)
 extension View {
-    /// Reads the specified preference value from the view, using it to
-    /// produce a second view that is applied as an overlay to the original
-    /// view.
+    /// Puts a view in front of this one, built from the value this view has for `key`,
+    /// or from the key's default when it sets none.
     ///
     /// - Parameters:
-    ///   - key: The preference key type whose value is to be read.
-    ///   - alignment: The alignment of the overlay relative to this view.
-    ///   - transform: A function that produces the overlay from the preference
-    ///     value of this view, or the default value if it sets none.
+    ///   - key: The preference key to read.
+    ///   - alignment: How the two views are aligned.
+    ///   - transform: Builds the second view from the value.
     ///
-    /// - Returns: A view that layers a second view in front of this view.
+    /// See https://developer.apple.com/documentation/swiftui/view/overlaypreferencevalue(_:alignment:_:)
     nonisolated public func overlayPreferenceValue<K, V>(
         _ key: K.Type,
         alignment: Alignment = .center,
@@ -181,17 +171,15 @@ extension View {
         ))
     }
 
-    /// Reads the specified preference value from the view, using it to
-    /// produce a second view that is applied as the background of the original
-    /// view.
+    /// Puts a view behind this one, built from the value this view has for `key`,
+    /// or from the key's default when it sets none.
     ///
     /// - Parameters:
-    ///   - key: The preference key type whose value is to be read.
-    ///   - alignment: The alignment of the background relative to this view.
-    ///   - transform: A function that produces the background from the
-    ///     preference value of this view, or the default value if it sets none.
+    ///   - key: The preference key to read.
+    ///   - alignment: How the two views are aligned.
+    ///   - transform: Builds the second view from the value.
     ///
-    /// - Returns: A view that layers a second view behind this view.
+    /// See https://developer.apple.com/documentation/swiftui/view/backgroundpreferencevalue(_:alignment:_:)
     nonisolated public func backgroundPreferenceValue<K, V>(
         _ key: K.Type,
         alignment: Alignment = .center,
