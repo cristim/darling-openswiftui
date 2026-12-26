@@ -298,7 +298,8 @@ extension ListRows: View {
             let separators = row.content[ListRowSeparatorTraitKey.self]
             let edges = (separators.top == .visible ? [VerticalEdge.top] : [])
                 + (separators.bottom == .visible ? [.bottom] : [])
-            ListRowSeparatorLayout(edges: edges) {
+            // Not `ListRowSeparatorLayout(edges:) { }`: see VSplitView's use of _LayoutRoot.
+            _VariadicView.Tree(_LayoutRoot(ListRowSeparatorLayout(edges: edges))) {
                 content
                 ForEach(edges, id: \.self) { _ in Color(NSColor.separatorColor) }
             }
