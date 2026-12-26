@@ -619,7 +619,7 @@ extension Text.Layout {
 
 @available(OpenSwiftUI_v5_0, *)
 extension GraphicsContext {
-    /// Painting a single line is not implemented: this does nothing.
+    /// Draws `line` into the graphics context. Not implemented: draws nothing.
     public func draw(_ line: Text.Layout.Line, options: Text.Layout.DrawingOptions = .init()) {
         _ = lineDrawingIgnored
     }
