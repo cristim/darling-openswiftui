@@ -134,5 +134,85 @@ struct StandardObservationTests {
         newModel.value = 1
         #expect(!host.hasPendingTransactions)
     }
+
+    @MainActor
+    @available(macOS 14.0, iOS 17.0, tvOS 17.0, watchOS 10.0, *)
+    @Test("reinstalling collected properties after a body change keeps tracking")
+    func reinstallingCollectedPropertiesAfterBodyChangeKeepsTracking() {
+        let makeModel = Model()
+        let updateModel = Model()
+        let host = GraphHost(data: .init())
+        var makeAccesses: StandardObservationAccessList?
+        let attribute = host.rootSubgraph.apply {
+            Attribute(value: 0)
+        }
+        host.rootSubgraph.apply {
+            let (_, collected) = _withObservationCollectingStandard(attribute: attribute) {
+                makeModel.value
+            }
+            makeAccesses = collected
+            _ = _withObservation(attribute: attribute, standardSlot: .body) {
+                updateModel.value
+            }
+            _installStandardObservation(
+                accessList: makeAccesses,
+                attribute: attribute,
+                slot: .properties
+            )
+            #expect(!host.hasPendingTransactions)
+        }
+        updateModel.value = 1
+        #expect(host.hasPendingTransactions)
+        host.flushTransactions()
+        #expect(!host.hasPendingTransactions)
+        host.rootSubgraph.apply {
+            _ = _withObservation(attribute: attribute, standardSlot: .body) {
+                updateModel.value
+            }
+            _installStandardObservation(
+                accessList: makeAccesses,
+                attribute: attribute,
+                slot: .properties
+            )
+            #expect(!host.hasPendingTransactions)
+        }
+        makeModel.value = 1
+        #expect(host.hasPendingTransactions)
+    }
+
+    @MainActor
+    @available(macOS 14.0, iOS 17.0, tvOS 17.0, watchOS 10.0, *)
+    @Test("reinstalling nil properties clears old properties while keeping body")
+    func reinstallingNilPropertiesClearsOldPropertiesWhileKeepingBody() {
+        let makeModel = Model()
+        let updateModel = Model()
+        let host = GraphHost(data: .init())
+        let attribute = host.rootSubgraph.apply {
+            Attribute(value: 0)
+        }
+        host.rootSubgraph.apply {
+            let (_, makeAccesses) = _withObservationCollectingStandard(attribute: attribute) {
+                makeModel.value
+            }
+            _ = _withObservation(attribute: attribute, standardSlot: .body) {
+                updateModel.value
+            }
+            _installStandardObservation(
+                accessList: makeAccesses,
+                attribute: attribute,
+                slot: .properties
+            )
+            _installStandardObservation(
+                accessList: nil,
+                attribute: attribute,
+                slot: .properties
+            )
+            #expect(!host.hasPendingTransactions)
+        }
+        makeModel.value = 1
+        #expect(!host.hasPendingTransactions)
+        updateModel.value = 1
+        #expect(host.hasPendingTransactions)
+    }
 }
 #endif
