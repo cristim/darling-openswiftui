@@ -1,6 +1,8 @@
 // Copyright (C) 2026 Lubos Dolezel
 
-/// The visibility of the leading columns in a navigation split view.
+/// Which columns of a navigation split view are shown.
+///
+/// See https://developer.apple.com/documentation/swiftui/navigationsplitviewvisibility
 @available(OpenSwiftUI_v4_0, *)
 public struct NavigationSplitViewVisibility: Equatable, Codable, Sendable {
     private enum Kind: String, Codable {
@@ -11,23 +13,23 @@ public struct NavigationSplitViewVisibility: Equatable, Codable, Sendable {
 
     private var kind: Kind
 
-    /// Hide the leading two columns of a three-column split view, so that just the detail area shows.
+    /// The sidebar is collapsed.
     public static var detailOnly: NavigationSplitViewVisibility {
         NavigationSplitViewVisibility(kind: .detailOnly)
     }
 
-    /// Show the content column and detail area of a three-column split view, or the sidebar column and
-    /// detail area of a two-column split view.
+    /// The sidebar is shown. The split view here has two columns, so this looks
+    /// like `all`.
     public static var doubleColumn: NavigationSplitViewVisibility {
         NavigationSplitViewVisibility(kind: .doubleColumn)
     }
 
-    /// Show all the columns of a three-column split view.
+    /// No column is collapsed.
     public static var all: NavigationSplitViewVisibility {
         NavigationSplitViewVisibility(kind: .all)
     }
 
-    /// Use the default leading column visibility for the current device.
+    /// The same as `all`.
     public static var automatic: NavigationSplitViewVisibility {
         .all
     }

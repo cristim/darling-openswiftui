@@ -5,32 +5,38 @@ public import OpenSwiftUICore
 // The styles are accepted and have no effect: the split view does not call
 // makeBody, so every style looks the same.
 
-/// A type that specifies the appearance and interaction of navigation split views.
+/// A type that names a look for navigation split views.
+///
+/// See https://developer.apple.com/documentation/swiftui/navigationsplitviewstyle
 @available(OpenSwiftUI_v4_0, *)
 @preconcurrency
 @MainActor
 public protocol NavigationSplitViewStyle {
-    /// A view that represents the body of a navigation split view.
+    /// The type of view that `makeBody` returns.
     associatedtype Body: View
 
-    /// Creates a view that represents the body of a navigation split view.
+    /// Builds a split view in this style. Not called by this implementation.
     @ViewBuilder
     @MainActor
     @preconcurrency
     func makeBody(configuration: Self.Configuration) -> Self.Body
 
-    /// The properties of a navigation split view instance.
+    /// The type passed to `makeBody`.
     typealias Configuration = NavigationSplitViewStyleConfiguration
 }
 
-/// The properties of a navigation split view instance.
+/// What `makeBody` is given. It has no contents here.
+///
+/// See https://developer.apple.com/documentation/swiftui/navigationsplitviewstyleconfiguration
 @available(OpenSwiftUI_v4_0, *)
 public struct NavigationSplitViewStyleConfiguration {}
 
 @available(*, unavailable)
 extension NavigationSplitViewStyleConfiguration: Sendable {}
 
-/// A navigation split style that reduces the size of the detail content to make room for the other columns.
+/// The balanced style. It has no effect here.
+///
+/// See https://developer.apple.com/documentation/swiftui/balancednavigationsplitviewstyle
 @available(OpenSwiftUI_v4_0, *)
 @preconcurrency
 @MainActor
@@ -49,7 +55,9 @@ public struct BalancedNavigationSplitViewStyle: NavigationSplitViewStyle {
 @available(*, unavailable)
 extension BalancedNavigationSplitViewStyle: Sendable {}
 
-/// A navigation split style that attempts to maintain the size of the detail content.
+/// The prominent detail style. It has no effect here.
+///
+/// See https://developer.apple.com/documentation/swiftui/prominentdetailnavigationsplitviewstyle
 @available(OpenSwiftUI_v4_0, *)
 @preconcurrency
 @MainActor
@@ -70,7 +78,7 @@ extension ProminentDetailNavigationSplitViewStyle: Sendable {}
 
 @available(OpenSwiftUI_v4_0, *)
 extension NavigationSplitViewStyle where Self == BalancedNavigationSplitViewStyle {
-    /// A style that reduces the size of the detail content to make room for the other columns.
+    /// The ``BalancedNavigationSplitViewStyle`` style.
     @preconcurrency
     @MainActor
     public static var balanced: BalancedNavigationSplitViewStyle {
@@ -80,7 +88,7 @@ extension NavigationSplitViewStyle where Self == BalancedNavigationSplitViewStyl
 
 @available(OpenSwiftUI_v4_0, *)
 extension NavigationSplitViewStyle where Self == ProminentDetailNavigationSplitViewStyle {
-    /// A style that attempts to maintain the size of the detail content.
+    /// The ``ProminentDetailNavigationSplitViewStyle`` style.
     @preconcurrency
     @MainActor
     public static var prominentDetail: ProminentDetailNavigationSplitViewStyle {
@@ -90,7 +98,9 @@ extension NavigationSplitViewStyle where Self == ProminentDetailNavigationSplitV
 
 @available(OpenSwiftUI_v4_0, *)
 extension View {
-    /// Sets the style for navigation split views within this view.
+    /// Accepts a style for split views below this view. The style is ignored.
+    ///
+    /// See https://developer.apple.com/documentation/swiftui/view/navigationsplitviewstyle(_:)
     nonisolated public func navigationSplitViewStyle<S>(_ style: S) -> some View where S: NavigationSplitViewStyle {
         self
     }

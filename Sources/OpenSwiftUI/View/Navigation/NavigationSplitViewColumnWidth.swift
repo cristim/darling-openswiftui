@@ -21,12 +21,17 @@ struct SplitColumnWidthKey: PreferenceKey {
 
 @available(OpenSwiftUI_v4_0, *)
 extension View {
-    /// Sets a fixed, preferred width for the column containing this view.
+    /// Fixes the width of the split view column that holds this view.
+    ///
+    /// See https://developer.apple.com/documentation/swiftui/view/navigationsplitviewcolumnwidth(_:)
     nonisolated public func navigationSplitViewColumnWidth(_ width: CGFloat) -> some View {
         preference(key: SplitColumnWidthKey.self, value: SplitColumnWidth(min: width, ideal: width, max: width))
     }
 
-    /// Sets a flexible, preferred width for the column containing this view.
+    /// Limits the width of the split view column that holds this view. `ideal` is
+    /// used only for the sidebar.
+    ///
+    /// See https://developer.apple.com/documentation/swiftui/view/navigationsplitviewcolumnwidth(min:ideal:max:)
     nonisolated public func navigationSplitViewColumnWidth(
         min: CGFloat? = nil,
         ideal: CGFloat,
