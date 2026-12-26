@@ -69,6 +69,7 @@ struct WindowDefaultsPropertyModifier: PrimitiveSceneModifier {
         case position(UnitPoint)
         case size(CGSize)
         case resizability(WindowResizabilityRole)
+        case commandsRemoved
     }
 
     var property: Property
@@ -107,6 +108,8 @@ struct WindowDefaultsPropertyModifier: PrimitiveSceneModifier {
                     item.defaultSize = size
                 case let .resizability(role):
                     item.resizability = role
+                case .commandsRemoved:
+                    item.options.insert(.commandsRemoved)
                 }
                 return item
             })
