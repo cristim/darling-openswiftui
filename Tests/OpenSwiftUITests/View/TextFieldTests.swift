@@ -235,6 +235,20 @@ struct TextFieldTests {
         }
     }
 
+    // Mutation: drop the axis or the prompt in an initializer with a localized title.
+    @Test
+    func aLocalizedTitleTakesAnAxisAndAPrompt() async throws {
+        let title: LocalizedStringKey = "Notes"
+        try await withField(TextField(title, text: .constant(""), axis: .vertical)) { _, _, native in
+            #expect(native.cell?.wraps == true)
+        }
+        let field = TextField(title, text: .constant(""), prompt: Text("Required"), axis: .vertical)
+        try await withField(field) { _, _, native in
+            #expect(native.cell?.wraps == true)
+            #expect(native.placeholderString == "Required")
+        }
+    }
+
     // Mutation: cast the parsed object to the wrapped type only, or show "nil".
     @Test
     func anOptionalValueStartsEmptyAndTakesANumber() async throws {
