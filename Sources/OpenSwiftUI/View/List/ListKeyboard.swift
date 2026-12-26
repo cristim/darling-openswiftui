@@ -182,6 +182,7 @@ final class ListKeyView: NSView {
             case "\u{f700}": move?(-1, event.modifierFlags.contains(.shift))
             case "\u{f701}": move?(1, event.modifierFlags.contains(.shift))
             // Return and the keypad's Enter.
+            // GUESS: that they run the primary action has not been verified.
             case "\r", "\u{3}": activate?()
             case "\u{1b}" where !event.modifierFlags.contains(.shift): exit.map { $0(); return true }
             default: nil
