@@ -179,7 +179,7 @@ package final class ScrollAnchorRegistry {
                   containerRegistry.isDescendant(of: self),
                   let info = container.info.attribute?.value,
                   let geometries = container.geometries.attribute?.value,
-                  var transform = container.transform.attribute?.value
+                  let transform = container.transform.attribute?.value
             else { continue }
             let activeCount = info.items.count - info.unusedCount - info.removedCount
             for item in info.items.prefix(activeCount) {
@@ -188,8 +188,8 @@ package final class ScrollAnchorRegistry {
                 for index in Int(item.precedingViewCount) ..< Int(item.count) where index < geometries.count {
                     let geometry = geometries[index]
                     var rect = CGRect(origin: .zero, size: geometry.dimensions.size.value)
-                    transform.appendPosition(geometry.origin)
-                    rect.convert(to: .global, transform: transform)
+                    let itemTransform = transform.withPosition(geometry.origin)
+                    rect.convert(to: .global, transform: itemTransform)
                     frame = frame.union(rect)
                 }
                 guard !frame.isNull else { continue }
