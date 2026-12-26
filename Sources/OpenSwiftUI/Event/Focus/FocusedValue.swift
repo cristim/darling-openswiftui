@@ -13,8 +13,9 @@ import OpenSwiftUICore
 
 // MARK: - FocusedValue
 
-/// A property wrapper for observing values from the focused view or one of its
-/// ancestors.
+/// Reads a value that was published for the focused part of the interface.
+///
+/// See https://developer.apple.com/documentation/swiftui/focusedvalue
 @available(OpenSwiftUI_v2_0, *)
 @propertyWrapper
 public struct FocusedValue<Value>: DynamicProperty {
@@ -61,8 +62,10 @@ extension FocusedValue.Content: Sendable {}
 
 // MARK: - FocusedBinding
 
-/// A convenience property wrapper for observing and automatically unwrapping
-/// state bindings from the focused view or one of its ancestors.
+/// Like ``FocusedValue`` for a published `Binding`, giving the value the binding
+/// holds.
+///
+/// See https://developer.apple.com/documentation/swiftui/focusedbinding
 @available(OpenSwiftUI_v2_0, *)
 @propertyWrapper
 public struct FocusedBinding<Value>: DynamicProperty {

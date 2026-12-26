@@ -214,21 +214,14 @@ extension Scene {
 @available(watchOS, unavailable)
 extension Scene {
 
-    /// Removes the commands of a scene, including those added to it with
-    /// ``Scene/commands(content:)``.
-    ///
-    ///     WindowGroup {
-    ///         ContentView()
-    ///     }
-    ///     .commandsRemoved()
-    ///
-    /// Commands added to the scene after this modifier still apply.
+    /// Drops the commands this scene has so far, including those added with
+    /// ``Scene/commands(content:)``; commands added after this modifier still apply.
     ///
     /// Apple documents that the modifier removes a scene's default commands.
     /// OpenSwiftUI reads that as covering the Settings item of the app menu, so
     /// on macOS a ``Settings`` scene with this modifier has none.
     ///
-    /// - Returns: A scene without commands.
+    /// See https://developer.apple.com/documentation/swiftui/scene/commandsremoved()
     nonisolated public func commandsRemoved() -> some Scene {
         modifier(CommandsRemovedModifier())
             .modifier(WindowDefaultsPropertyModifier(property: .commandsRemoved))

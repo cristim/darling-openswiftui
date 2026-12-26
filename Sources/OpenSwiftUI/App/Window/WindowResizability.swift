@@ -8,7 +8,9 @@ public import OpenSwiftUICore
 
 // MARK: - WindowResizability
 
-/// The resizability of a window.
+/// How far a window can be resized.
+///
+/// See https://developer.apple.com/documentation/swiftui/windowresizability
 @available(OpenSwiftUI_v4_0, *)
 @available(tvOS, unavailable)
 @available(watchOS, unavailable)
@@ -41,17 +43,11 @@ enum WindowResizabilityRole {
 @available(tvOS, unavailable)
 @available(watchOS, unavailable)
 extension Scene {
-    /// Sets how the content of a scene limits the size of its windows.
+    /// Chooses which size limits of its content the windows of this scene have.
     ///
-    ///     WindowGroup {
-    ///         ContentView()
-    ///             .frame(minWidth: 100, maxWidth: 400)
-    ///     }
-    ///     .windowResizability(.contentSize)
+    /// - Parameter resizability: The limits to apply.
     ///
-    /// - Parameter resizability: The resizability of the scene's windows.
-    ///
-    /// - Returns: A scene whose windows have that resizability.
+    /// See https://developer.apple.com/documentation/swiftui/scene/windowresizability(_:)
     nonisolated public func windowResizability(_ resizability: WindowResizability) -> some Scene {
         modifier(WindowDefaultsPropertyModifier(property: .resizability(resizability.role)))
     }
