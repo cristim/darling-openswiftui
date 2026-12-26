@@ -78,7 +78,11 @@ public struct DefaultLabelStyle: LabelStyle {
     public init() {}
 
     public func makeBody(configuration: Configuration) -> some View {
-        TitleAndIconLabelStyle().makeBody(configuration: configuration)
+        StaticIf(in: .toolbar) {
+            IconOnlyLabelStyle().makeBody(configuration: configuration)
+        } else: {
+            TitleAndIconLabelStyle().makeBody(configuration: configuration)
+        }
     }
 }
 
