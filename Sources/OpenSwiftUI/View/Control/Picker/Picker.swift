@@ -50,6 +50,9 @@ extension Picker: View {
         _VariadicView.Tree(PickerOptions(selection: selection, label: label)) {
             content
         }
+        #if os(macOS)
+        .modifier(UnsupportedInMenus())
+        #endif
     }
 }
 
