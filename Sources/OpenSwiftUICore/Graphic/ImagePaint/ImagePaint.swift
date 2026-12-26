@@ -9,30 +9,32 @@ package import OpenCoreGraphicsShims
 
 // MARK: - ImagePaint
 
-/// A shape style that tiles part of an image across a shape. Also available as
-/// ``ShapeStyle/image(_:sourceRect:scale:)``.
+/// A shape style that fills a shape by repeating a region of an image.
 ///
-/// See https://developer.apple.com/documentation/swiftui/imagepaint
+/// You can also use ``ShapeStyle/image(_:sourceRect:scale:)`` to construct this
+/// style.
 @available(OpenSwiftUI_v1_0, *)
 @frozen
 public struct ImagePaint: PrimitiveShapeStyle {
-    /// The image to tile.
+    /// The image to be drawn.
     public var image: Image
 
-    /// The part of the image that one tile shows, in fractions of the image's
-    /// size. Where it reaches outside the image, the tile is empty.
+    /// A unit-space rectangle defining how much of the source image to draw.
+    ///
+    /// The results are undefined if this rectangle selects areas outside the
+    /// `[0, 1]` range in either axis.
     public var sourceRect: CGRect
 
-    /// The factor by which the image's size is multiplied. Nothing is drawn unless
-    /// it is positive and finite.
+    /// A scale factor applied to the image while being drawn.
     public var scale: CGFloat
 
-    /// Makes a paint that tiles an image.
+    /// Creates a shape-filling shape style.
     ///
     /// - Parameters:
-    ///   - image: The image to tile.
-    ///   - sourceRect: The part of the image in each tile, in unit coordinates.
-    ///   - scale: The size multiplier for the image.
+    ///   - image: The image to be drawn.
+    ///   - sourceRect: A unit-space rectangle defining how much of the source
+    ///     image to draw.
+    ///   - scale: A scale factor applied to the image during rendering.
     public init(image: Image, sourceRect: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1), scale: CGFloat = 1) {
         self.image = image
         self.sourceRect = sourceRect
@@ -68,14 +70,13 @@ public struct ImagePaint: PrimitiveShapeStyle {
 
 @available(OpenSwiftUI_v1_0, *)
 extension ShapeStyle where Self == ImagePaint {
-    /// An ``ImagePaint`` with the given image, source rectangle and scale.
+    /// A shape style that fills a shape by repeating a region of an image.
     ///
     /// - Parameters:
-    ///   - image: The image to tile.
-    ///   - sourceRect: The part of the image in each tile, in unit coordinates.
-    ///   - scale: The size multiplier for the image.
-    ///
-    /// See https://developer.apple.com/documentation/swiftui/shapestyle/image(_:sourcerect:scale:)
+    ///   - image: The image to be drawn.
+    ///   - sourceRect: A unit-space rectangle defining how much of the source
+    ///     image to draw.
+    ///   - scale: A scale factor applied to the image during rendering.
     @_alwaysEmitIntoClient
     public static func image(
         _ image: Image,

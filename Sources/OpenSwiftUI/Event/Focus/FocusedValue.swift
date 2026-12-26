@@ -13,9 +13,8 @@ import OpenSwiftUICore
 
 // MARK: - FocusedValue
 
-/// Reads a value that was published for the focused part of the interface.
-///
-/// See https://developer.apple.com/documentation/swiftui/focusedvalue
+/// A property wrapper for observing values from the focused view or one of its
+/// ancestors.
 @available(OpenSwiftUI_v2_0, *)
 @propertyWrapper
 public struct FocusedValue<Value>: DynamicProperty {
@@ -29,7 +28,7 @@ public struct FocusedValue<Value>: DynamicProperty {
     @usableFromInline
     internal var content: FocusedValue<Value>.Content
 
-    /// Reads the value stored under `keyPath`.
+    /// A new property wrapper for the given key path.
     public init(_ keyPath: KeyPath<FocusedValues, Value?>) {
         content = .keyPath(keyPath)
     }
@@ -62,10 +61,8 @@ extension FocusedValue.Content: Sendable {}
 
 // MARK: - FocusedBinding
 
-/// Like ``FocusedValue`` for a published `Binding`, giving the value the binding
-/// holds.
-///
-/// See https://developer.apple.com/documentation/swiftui/focusedbinding
+/// A convenience property wrapper for observing and automatically unwrapping
+/// state bindings from the focused view or one of its ancestors.
 @available(OpenSwiftUI_v2_0, *)
 @propertyWrapper
 public struct FocusedBinding<Value>: DynamicProperty {
@@ -79,7 +76,7 @@ public struct FocusedBinding<Value>: DynamicProperty {
     @usableFromInline
     internal var content: FocusedBinding<Value>.Content
 
-    /// Reads the binding stored under `keyPath`.
+    /// A new property wrapper for the given key path.
     public init(_ keyPath: KeyPath<FocusedValues, Binding<Value>?>) {
         content = .keyPath(keyPath)
     }

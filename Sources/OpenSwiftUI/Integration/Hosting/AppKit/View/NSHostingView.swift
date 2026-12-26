@@ -15,23 +15,6 @@ public import AppKit
 import OpenSwiftUI_SPI
 import COpenSwiftUI
 
-private final class AccessibilityPressElement: NSAccessibilityElement {
-    var press: (() -> Void)?
-
-    // Darling's NSAccessibilityElement does not declare the method.
-    #if OPENSWIFTUI_DARLING
-    @objc func accessibilityPerformPress() -> Bool {
-        press?()
-        return press != nil
-    }
-    #else
-    override func accessibilityPerformPress() -> Bool {
-        press?()
-        return press != nil
-    }
-    #endif
-}
-
 /// An AppKit view that hosts a OpenSwiftUI view hierarchy.
 ///
 /// You use `NSHostingView` objects to integrate OpenSwiftUI views into your
@@ -51,7 +34,11 @@ private final class AccessibilityPressElement: NSAccessibilityElement {
 @available(tvOS, unavailable)
 @available(watchOS, unavailable)
 @available(visionOS, unavailable)
-open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeViewDebugDataProvider where Content: View {
+open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeViewDebugDataProvider, AccessibilityFocusHost where Content: View {
+    @MainActor var accessibilityTree: AccessibilityAttachment.Tree {
+        preferenceValue(AccessibilityAttachment.Key.self)
+    }
+
     open override func accessibilityChildren() -> [Any]? {
         let platformChildren = super.accessibilityChildren()
         guard let window else { return platformChildren }
@@ -82,14 +69,7 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
                 // Children that say nothing must not leave an empty group behind.
                 guard attachment.hasContent else { return [] }
             }
-            let element: NSAccessibilityElement
-            if let action = attachment.actions.first(where: { $0.name == nil }) {
-                let pressable = AccessibilityPressElement()
-                pressable.press = action.handler
-                element = pressable
-            } else {
-                element = NSAccessibilityElement()
-            }
+            let element = AccessibilityViewElement(attachment)
             let customActions = attachment.actions.compactMap { action -> NSAccessibilityCustomAction? in
                 guard case let .verbatim(name) = action.name else { return nil }
                 #if OPENSWIFTUI_DARLING
@@ -918,8 +898,20 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
 
     var initialInheritedEnvironment: EnvironmentValues? = nil
 
+    private static func environmentsIdentical(_ lhs: EnvironmentValues?, _ rhs: EnvironmentValues?) -> Bool {
+        switch (lhs, rhs) {
+        case (.none, .none):
+            true
+        case let (.some(lhs), .some(rhs)):
+            lhs.plist.isIdentical(to: rhs.plist)
+        default:
+            false
+        }
+    }
+
     var inheritedEnvironment: EnvironmentValues? = nil {
         didSet {
+            guard !Self.environmentsIdentical(oldValue, inheritedEnvironment) else { return }
             invalidateProperties(.environment)
         }
     }
@@ -928,6 +920,7 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
         didSet {
             // The hosted graph takes the property list, so whoever passed it must follow every key.
             environmentOverride?.dependOnAllValues()
+            guard !Self.environmentsIdentical(oldValue, environmentOverride) else { return }
             invalidateProperties(.environment)
         }
     }

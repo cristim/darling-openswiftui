@@ -110,6 +110,8 @@ private struct AppKitScrollView<Content: View>: NSViewRepresentable {
 
     private func configure(_ viewport: ScrollViewport<Content>, environment: EnvironmentValues) {
         var contentEnvironment = environment
+        // GUESS: scroll views inside this one do not add the same margins again.
+        contentEnvironment.contentMargins = ContentMargins()
         // A scroll view inside must not show this one's menu.
         contentEnvironment.viewportMenu = nil
         // Scroll views inside this one inherit the behavior only for the axes this one does not scroll.
@@ -125,6 +127,9 @@ private struct AppKitScrollView<Content: View>: NSViewRepresentable {
         viewport.hasHorizontalScroller = showsIndicators && axes.contains(.horizontal)
         viewport.hasVerticalScroller = showsIndicators && axes.contains(.vertical)
         viewport.allowsScrolling = environment.scrollInputEnabled
+        let margins = environment.contentMargins
+        viewport.documentMargins = margins.contentInsets(layoutDirection: environment.layoutDirection)
+        viewport.scrollerInsets = margins.indicatorInsets(layoutDirection: environment.layoutDirection)
         if #available(OpenSwiftUI_v4_0, *) {
             let current = viewport.drawsBackground
             let visible = environment.scrollContentBackgroundVisibility == .visible
@@ -165,6 +170,8 @@ private final class ScrollDocumentHost<Content: View>: NSHostingView<Content> {
 private final class ScrollViewport<Content: View>: NSScrollView {
     let host: ScrollDocumentHost<Content>
     var axes: Axis.Set = .vertical
+    /// The space between the edges of the document and the content.
+    var documentMargins = NSEdgeInsets()
     var bounceBehavior = ScrollBounceBehaviors()
     private let clip = ScrollClipView(frame: .zero)
     private let document = ScrollDocumentView(frame: .zero)
@@ -208,11 +215,24 @@ private final class ScrollViewport<Content: View>: NSScrollView {
 
     required init?(coder: NSCoder) { return nil }
 
+    /// The size of the content with its margins.
     private func measure(width: CGFloat?, height: CGFloat?) -> CGSize {
-        host.sizeThatFits(_ProposedSize(
-            width: axes.contains(.horizontal) ? nil : width,
-            height: axes.contains(.vertical) ? nil : height
+        let horizontal = documentMargins.left + documentMargins.right
+        let vertical = documentMargins.top + documentMargins.bottom
+        let content = host.sizeThatFits(_ProposedSize(
+            width: axes.contains(.horizontal) ? nil : width.map { max(0, $0 - horizontal) },
+            height: axes.contains(.vertical) ? nil : height.map { max(0, $0 - vertical) }
         ))
+        return CGSize(width: content.width + horizontal, height: content.height + vertical)
+    }
+
+    /// What containerRelativeFrame measures against.
+    // GUESS: the content margins are not part of the container, so that a child as wide as it fits between them.
+    private func containerSize(width: CGFloat, height: CGFloat) -> CGSize {
+        CGSize(
+            width: max(0, width - documentMargins.left - documentMargins.right),
+            height: max(0, height - documentMargins.top - documentMargins.bottom)
+        )
     }
 
     func viewportSize(width: CGFloat?, height: CGFloat?) -> CGSize {
@@ -220,9 +240,10 @@ private final class ScrollViewport<Content: View>: NSScrollView {
         let proposedHeight = height.flatMap { $0.isFinite ? $0 : nil }
         // The parent asks before the first layout, and before layout() after a resize.
         let known = host.visibleContainerSize
+        let proposed = containerSize(width: proposedWidth ?? 0, height: proposedHeight ?? 0)
         host.visibleContainerSize = CGSize(
-            width: proposedWidth ?? known?.width ?? 0,
-            height: proposedHeight ?? known?.height ?? 0
+            width: proposedWidth == nil ? known?.width ?? 0 : proposed.width,
+            height: proposedHeight == nil ? known?.height ?? 0 : proposed.height
         )
         defer {
             // Measuring does not change what is on screen.
@@ -266,7 +287,7 @@ private final class ScrollViewport<Content: View>: NSScrollView {
     }
 
     private func contentSize(in visible: CGSize) -> CGSize {
-        host.visibleContainerSize = visible
+        host.visibleContainerSize = containerSize(width: visible.width, height: visible.height)
         let measured = measure(width: visible.width, height: visible.height)
         return CGSize(
             width: axes.contains(.horizontal) && measured.width.isFinite ? max(0, measured.width) : visible.width,
@@ -278,8 +299,14 @@ private final class ScrollViewport<Content: View>: NSScrollView {
         isLayingOutDocument = true
         defer { isLayingOutDocument = false }
         let contentSize = contentSize(in: visible)
-        if host.frame.size != contentSize {
-            host.setFrameSize(contentSize)
+        let hostFrame = CGRect(
+            x: documentMargins.left,
+            y: documentMargins.top,
+            width: max(0, contentSize.width - documentMargins.left - documentMargins.right),
+            height: max(0, contentSize.height - documentMargins.top - documentMargins.bottom)
+        )
+        if host.frame != hostFrame {
+            host.frame = hostFrame
         }
         horizontalScrollElasticity = !axes.contains(.horizontal) ? .automatic : bounceBehavior.horizontal
             .elasticity(contentLength: contentSize.width, visibleLength: visible.width)

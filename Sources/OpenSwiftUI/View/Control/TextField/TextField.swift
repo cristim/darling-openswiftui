@@ -211,6 +211,19 @@ extension TextField where Label == Text {
         )
     }
 
+    /// Creates a field with a localized title and a preferred axis for overflowing text.
+    @available(OpenSwiftUI_v4_0, *)
+    public init(_ titleKey: LocalizedStringKey, text: Binding<String>, axis: Axis) {
+        self.init(text: text, label: Text(titleKey), axis: axis)
+    }
+
+    /// Creates a field with a localized title, an optional placeholder prompt
+    /// and a preferred axis for overflowing text.
+    @available(OpenSwiftUI_v4_0, *)
+    public init(_ titleKey: LocalizedStringKey, text: Binding<String>, prompt: Text?, axis: Axis) {
+        self.init(text: text, label: Text(titleKey), prompt: prompt, axis: axis)
+    }
+
     /// Creates a field with a string title and a preferred axis for overflowing text.
     @available(OpenSwiftUI_v4_0, *)
     @_disfavoredOverload

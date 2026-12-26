@@ -7,19 +7,6 @@ import AppKit
 import Dispatch
 #endif
 
-struct FocusRequest {
-    let location: ObjectIdentifier
-    let value: AnyHashable
-    let requested: Bool
-    let matches: () -> Bool
-    let update: (Bool) -> Void
-
-    func hasSameTarget(as other: FocusRequest?) -> Bool {
-        guard let other else { return false }
-        return location == other.location && value == other.value
-    }
-}
-
 private struct FocusRequestKey: EnvironmentKey {
     static var defaultValue: FocusRequest? { nil }
 }

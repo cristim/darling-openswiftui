@@ -23,12 +23,17 @@ extension OnDeleteTraitKey: Sendable {}
 
 @available(OpenSwiftUI_v1_0, *)
 extension DynamicViewContent {
-    /// Lets the rows made from this content be deleted.
+    /// Sets the deletion action for the dynamic view. You must delete the
+    /// corresponding item within `action`, as it will be called after the
+    /// row has already been removed from the ``List``.
     ///
-    /// - Parameter action: Called with the offset of the row to delete within the
-    ///   content's data; it has to remove that element itself. `nil` sets no action.
+    /// - Parameter action: The action that you want OpenSwiftUI to perform when
+    ///   elements in the view are deleted. OpenSwiftUI passes a set of indices to the
+    ///   closure that's relative to the dynamic view's underlying collection of
+    ///   data.
     ///
-    /// See https://developer.apple.com/documentation/swiftui/dynamicviewcontent/ondelete(perform:)
+    /// - Returns: A view that calls `action` when elements are deleted from the
+    ///   original view.
     @inlinable
     nonisolated public func onDelete(perform action: ((IndexSet) -> Void)?) -> some DynamicViewContent {
         modifier(_TraitWritingModifier<OnDeleteTraitKey>(value: action))
@@ -50,9 +55,7 @@ extension IsDeleteDisabledTraitKey: Sendable {}
 
 @available(OpenSwiftUI_v1_0, *)
 extension View {
-    /// Turns deletion off for the rows of this view while `isDisabled` is true.
-    ///
-    /// See https://developer.apple.com/documentation/swiftui/view/deletedisabled(_:)
+    /// Adds a condition for whether the view's view hierarchy is deletable.
     @inlinable
     nonisolated public func deleteDisabled(_ isDisabled: Bool) -> some View {
         _trait(IsDeleteDisabledTraitKey.self, isDisabled)

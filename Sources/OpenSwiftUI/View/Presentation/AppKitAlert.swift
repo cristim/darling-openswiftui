@@ -46,6 +46,34 @@ extension View {
         }
     }
 
+    /// Presents an alert for a localized error, with actions and a message
+    /// that are built from that error.
+    ///
+    /// The alert's title is the error's localized description.
+    ///
+    /// - Parameters:
+    ///   - isPresented: A binding that controls whether the alert is shown.
+    ///   - error: The error to present. The alert is not shown while this is `nil`.
+    ///   - actions: A view builder for the alert's buttons, given the error.
+    ///   - message: A view builder for the alert's message, given the error.
+    public nonisolated func alert<E: LocalizedError, A: View, M: View>(
+        isPresented: Binding<Bool>,
+        error: E?,
+        @ViewBuilder actions: (E) -> A,
+        @ViewBuilder message: (E) -> M
+    ) -> some View {
+        let error = isPresented.wrappedValue ? error : nil
+        return background {
+            AlertHost(
+                isPresented: isPresented,
+                title: error.map { Text(verbatim: $0.localizedDescription) },
+                message: error.flatMap { message($0) as? Text },
+                buttons: [],
+                actions: error.map { actions($0) }
+            )
+        }
+    }
+
     private func alertHost<A: View, M: View>(
         title: Text,
         isPresented: Binding<Bool>,
