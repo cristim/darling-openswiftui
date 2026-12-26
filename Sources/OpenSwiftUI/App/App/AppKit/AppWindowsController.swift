@@ -12,6 +12,7 @@ import Dispatch
 import Foundation
 import OpenAttributeGraphShims
 @_spi(ForOpenSwiftUIOnly)
+@_spi(Private)
 import OpenSwiftUICore
 
 // MARK: - AppWindowsController [WIP]
@@ -27,24 +28,50 @@ final class AppWindowsController {
         let sceneID: SceneID
         let windowController: NSWindowController
         let presentedValue: PresentedWindowValue
+        // The window's environment holds these weakly.
+        let sceneStorageValues: SceneStorageValues
+        // nil for a window that is not saved.
+        let sceneStorageKey: String?
         let closeObserver: any NSObjectProtocol
+        let host: any NSView & ViewRendererHost
+        var focusedSeed = VersionSeed.empty
+        var focusedValues = FocusedValues()
     }
 
     private let graph: AppGraph
+    let sceneStorageStore: SceneStorageStore
     private var entries: [Entry] = []
     private var nextKey = 0
+    // One counter for all windows: FocusedValues compare by seed alone.
+    private var nextFocusedSeed: UInt32 = 1
 
-    init(graph: AppGraph) {
+    init(graph: AppGraph, defaults: UserDefaults = .standard) {
         self.graph = graph
+        sceneStorageStore = SceneStorageStore(defaults: defaults)
     }
 
     static func open(id: String) {
         afterUpdate { controller in
-            guard let item = controller.graph.rootSceneList?.windowGroup(id: id) else {
-                Log.runtimeIssues("No window group matches openWindow(id: %@)", [id])
+            guard let item = controller.graph.rootSceneList?.windowScene(id: id) else {
+                Log.runtimeIssues("No window scene matches openWindow(id: %@)", [id])
                 return
             }
-            controller.present(item)
+            // A Window scene has at most one window; a window group opens another.
+            if case .singleWindow = item.value {
+                controller.presentOnce(item)
+            } else {
+                controller.present(item)
+            }
+        }
+    }
+
+    static func openSettings() {
+        afterUpdate { controller in
+            guard let item = controller.graph.rootSceneList?.settingsItem else {
+                Log.runtimeIssues("The app declares no Settings scene")
+                return
+            }
+            controller.presentOnce(item)
         }
     }
 
@@ -82,14 +109,29 @@ final class AppWindowsController {
         }
     }
 
+    /// Brings the scene's window to the front, or shows one if it has none.
+    private func presentOnce(_ item: SceneList.Item) {
+        if let window = entries.first(where: { $0.sceneID == item.id })?.windowController.window {
+            window.makeKeyAndOrderFront(nil)
+        } else {
+            present(item)
+        }
+    }
+
     /// Shows a new window for a scene. The caller holds the update lock.
     func present(_ item: SceneList.Item, value: AnyHashable? = nil) {
         let presentedValue = PresentedWindowValue(value)
-        let sizingOptions: NSHostingSizingOptions = _SemanticFeature_v4.isEnabled ? .minSize : .standardBounds
+        let sizingOptions = item.sizingOptions
         let maximumFrameLength: CGFloat? = sizingOptions.contains(.maxSize) ? nil : .infinity
+        // GUESS: one window of a scene at a time is saved: one opened without a value while no other is.
+        let isStored = value == nil && !entries.contains { $0.sceneID == item.id && $0.sceneStorageKey != nil }
+        let sceneStorageKey = isStored
+            ? SceneStorageStore.key(for: item.id, in: graph.rootSceneList?.items ?? [])
+            : nil
+        let sceneStorageValues = sceneStorageStore.values(forKey: sceneStorageKey)
         let rootView = item.value.view
             .environment(\.presentedWindowValue, presentedValue)
-            .rootEnvironment(sceneID: item.id)
+            .rootEnvironment(sceneStorageValues: sceneStorageValues, sceneID: item.id)
             .frame(maxWidth: maximumFrameLength, maxHeight: maximumFrameLength)
         let hostingController = NSHostingController(rootView: rootView)
         hostingController.sizingOptions = sizingOptions
@@ -100,9 +142,21 @@ final class AppWindowsController {
         }
         /* OpenSwiftUI Addition End */
         hostingController.host.inheritedEnvironment = item.environment
+        // Only the root asks: a nested host that did would keep its values from the root.
+        hostingController.host.viewGraph.addPreference(FocusedValueList.Key.self)
         let windowController = WindowController(hostingController, item: item)
         guard let window = windowController.window as? SceneWindow else {
             preconditionFailure("loadWindow() made no window")
+        }
+        switch item.value {
+        case let .singleWindow(configuration):
+            if let title = configuration.title {
+                window.title = title.resolveString(in: item.environment)
+            }
+        case .settings:
+            window.title = "\(currentAppName()) Settings"
+        case .windowGroup:
+            break
         }
         let sceneID = item.id
         window.mayClose = { [weak self] in
@@ -135,7 +189,10 @@ final class AppWindowsController {
             sceneID: item.id,
             windowController: windowController,
             presentedValue: presentedValue,
-            closeObserver: closeObserver
+            sceneStorageValues: sceneStorageValues,
+            sceneStorageKey: sceneStorageKey,
+            closeObserver: closeObserver,
+            host: hostingController.host
         ))
         windowController.showWindow(nil)
     }
@@ -157,10 +214,105 @@ final class AppWindowsController {
         }
         let entry = entries.remove(at: index)
         NotificationCenter.default.removeObserver(entry.closeObserver)
+        if let sceneStorageKey = entry.sceneStorageKey {
+            sceneStorageStore.close(key: sceneStorageKey)
+        }
         // -[NSWindow close] may still read the window after posting the notification.
         let windowController = entry.windowController
         DispatchQueue.main.async {
             withExtendedLifetime(windowController) {}
+        }
+    }
+}
+
+// MARK: - AppWindowsController + focused values
+
+extension AppWindowsController {
+    /// Feeds the values published in a window back to its hosting views.
+    func refreshFocusedValues(from root: NSView) {
+        guard let entry = entries.first(where: { $0.host === root }),
+              let window = entry.windowController.window else {
+            return
+        }
+        // Read without a layout first: a window that publishes nothing is never laid out here.
+        let seed = Update.ensure {
+            entry.host.viewGraph.preferenceValues()[FocusedValueList.Key.self].seed
+        }
+        guard !seed.matches(entry.focusedSeed) else {
+            return
+        }
+        var published = publishedFocusedValues(by: entry.host, in: window)
+        var values = FocusedValues()
+        // Two feeds, not until stable: a view that publishes a new closure for what it read never is.
+        for _ in 0 ..< 2 {
+            values = FocusedValues()
+            values.seed = VersionSeed(value: nextFocusedSeed)
+            nextFocusedSeed += 1
+            published.items.forEach { $0(&values) }
+            Update.ensure {
+                for host in hostingViews(in: window) {
+                    host.viewGraph.setFocusedValues(values)
+                }
+            }
+            let fedSeed = published.seed
+            published = publishedFocusedValues(by: entry.host, in: window)
+            if published.seed.matches(fedSeed) {
+                break
+            }
+        }
+        // A layout above may have closed windows.
+        guard let index = entries.firstIndex(where: { $0.key == entry.key }) else {
+            return
+        }
+        entries[index].focusedSeed = published.seed
+        entries[index].focusedValues = values
+    }
+
+    /// Gives a hosting view that joined a window the values of that window.
+    func giveFocusedValues(to host: any NSView & ViewRendererHost) {
+        guard let window = host.window else {
+            return
+        }
+        // A window of no scene has no values: a host moved there drops the old ones.
+        let entry = entries.first { $0.windowController.window === window }
+        Update.ensure {
+            host.viewGraph.setFocusedValues(entry?.focusedValues ?? FocusedValues())
+        }
+    }
+
+    private func publishedFocusedValues(
+        by root: any NSView & ViewRendererHost,
+        in window: NSWindow
+    ) -> (items: [(inout FocusedValues) -> Void], seed: VersionSeed) {
+        // A pane gets new content only at a layout.
+        window.contentView?.layoutSubtreeIfNeeded()
+        return Update.ensure {
+            let preference = root.viewGraph.preferenceValues()[FocusedValueList.Key.self]
+            return (preference.value, preference.seed)
+        }
+    }
+
+    private func hostingViews(in window: NSWindow) -> [any NSView & ViewRendererHost] {
+        var hosts: [any NSView & ViewRendererHost] = []
+        HostingViewRegistry.shared.forEach { element in
+            if let host = element as? any NSView & ViewRendererHost, host.window === window {
+                hosts.append(host)
+            }
+        }
+        return hosts
+    }
+}
+
+// MARK: - SceneList.Item + sizingOptions
+
+extension SceneList.Item {
+    /// The limits the content puts on the scene's windows.
+    var sizingOptions: NSHostingSizingOptions {
+        switch (resizability, value) {
+        case (.contentSize, _), (.automatic, .settings):
+            [.minSize, .maxSize]
+        case (.contentMinSize, _), (.automatic, _):
+            .minSize
         }
     }
 }
@@ -181,6 +333,14 @@ final class WindowController<Content>: NSWindowController where Content: View {
     }
 
     override var windowNibName: NSNib.Name? { "" }
+
+    // With the window as first responder the chain skips its content view and comes here.
+    override func supplementalTarget(forAction action: Selector, sender: Any?) -> Any? {
+        if let target = sidebarTarget(forAction: action, in: hostingVC.host) {
+            return target
+        }
+        return super.supplementalTarget(forAction: action, sender: sender)
+    }
 
     let hostingVC: NSHostingController<Content>
 

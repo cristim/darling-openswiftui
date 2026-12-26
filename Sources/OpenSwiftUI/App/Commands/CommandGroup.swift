@@ -40,6 +40,19 @@ struct CommandGroup<Content>: Commands where Content: View {
         )
     }
 
+    /// Fills a placement only once, so that commands listed on two scenes don't
+    /// add their items twice.
+    init(
+        initializing placement: CommandGroupPlacement,
+        @ViewBuilder addition: () -> Content
+    ) {
+        change = CommandOperation(
+            mutation: .initialize,
+            placement: placement,
+            content: addition()
+        )
+    }
+
     init(
         replacing placement: CommandGroupPlacement,
         @ViewBuilder addition: () -> Content
@@ -73,7 +86,7 @@ struct CommandGroup<Content>: Commands where Content: View {
             key: CommandsList.Key.self,
             value: Attribute(MakeList(commandGroup: content.value))
         )
-        _openSwiftUIUnimplementedFailure()
+        return .init(preferences: outputs)
     }
 
     private struct MakeList: Rule {
@@ -107,8 +120,12 @@ struct CommandGroupPlacement {
     init(_ text: String) {
         let name = Text(verbatim: text)
         name.assertUnstyled()
+        self.init(name: name, id: UUID())
+    }
+
+    init(name: Text, id: UUID) {
         self.name = name
-        self.id = UUID()
+        self.id = id
     }
 
     static let appInfo = CommandGroupPlacement("App Info")
