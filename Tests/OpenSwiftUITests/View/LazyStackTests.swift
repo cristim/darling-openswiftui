@@ -90,7 +90,8 @@ func lazyHStackFillsTheHeight() throws {
     #expect(lazy["stack"]?.size == CGSize(width: 87, height: 200))
     #expect(markerFrames(LazyHStack { children }) == markerFrames(HStack { children }.frame(maxHeight: .infinity)))
     let ideal = markerFrames(LazyHStack(spacing: 7) { children }.background(Marker(name: "stack")).fixedSize())
-    #expect(ideal["stack"]?.size == CGSize(width: 87, height: 20))
+    // as high as the first child, as on macOS 26
+    #expect(ideal["stack"]?.size == CGSize(width: 87, height: 10))
 }
 
 @Test

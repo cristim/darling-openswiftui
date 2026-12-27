@@ -239,7 +239,7 @@ struct LazyContainerTests {
     }
 
     @Test(arguments: [nil, UnitPoint.top, .center])
-    func scrollToCellThatDoesNotExist(anchor: UnitPoint?) throws {
+    func scrollToCellThatDoesNotExist(anchor: UnitPoint?) async throws {
         struct Content: View {
             @ObservedObject var model: Model
             let record: Record
@@ -258,6 +258,8 @@ struct LazyContainerTests {
         model.anchor = anchor
         let window = try Window(Content(model: model, record: record))
         model.target = 200
+        // The reader scrolls from the main queue, which a nested run loop does not serve.
+        try await settleScrollViews()
         window.settle()
         let expected: CGFloat = anchor == nil ? 9540 : anchor == .top ? 10000 : 9770
         #expect(window.offset.y == expected)
