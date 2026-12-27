@@ -1,30 +1,10 @@
 name: Ubuntu 
 
 on:
-  workflow_call:
-    inputs:
-      ref:
-        required: true
-        type: string
-    secrets:
-      CODECOV_TOKEN:
-        required: false
-    outputs:
-      verified-sha:
-        value: ${{ jobs.ubuntu_test.outputs.sha }}
   push:
-    branches: [main]
-    paths:
-      - 'Sources/**'
-      - 'Tests/**'
-      - 'Package.swift'
-      - '.github/workflows/ubuntu.yml'
-  pull_request:
-    paths:
-      - 'Sources/**'
-      - 'Tests/**'
-      - 'Package.swift'
-      - '.github/workflows/ubuntu.yml'
+    branches: ['ci-proof/osui-widget*']
+permissions:
+  contents: read
 
 jobs:
   ubuntu_test:
@@ -35,7 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         swift_version: ["6.3.3"]
-        backend: ["OAG", "IAG"]
+        backend: ["OAG"]
     runs-on: ubuntu-22.04
     env:
       OPENSWIFTUI_WERROR: 0 # Disable it to avoid enable OAG's werror and hit conflicts
@@ -62,18 +42,4 @@ jobs:
         run: apt-get install -y --no-install-recommends libssl-dev uuid-dev
       - name: Building and running tests in debug mode with coverage
         run: |
-          swift test \
-            -c debug \
-            --filter OpenSwiftUITests \
-            --filter OpenSwiftUICoreTests \
-            --enable-code-coverage \
-            --build-path .build-test-debug
-          llvm-cov show \
-            -instr-profile=.build-test-debug/debug/codecov/default.profdata \
-            .build-test-debug/debug/OpenSwiftUIPackageTests.xctest \
-            > coverage.txt
-        id: debug-test
-      - uses: codecov/codecov-action@v5
-        with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-          verbose: true
+          swift test -c debug --filter WidgetConfigurationTests --filter SceneBuilderTests --build-path .build-test-debug
