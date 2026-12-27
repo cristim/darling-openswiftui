@@ -1,6 +1,6 @@
 // Copyright (C) 2026 Lubos Dolezel
 
-public import CoreGraphics
+public import OpenCoreGraphicsShims
 public import OpenSwiftUICore
 
 /// The vertical stack to use inside a scroll view: as large across as it is offered (width), with its content
