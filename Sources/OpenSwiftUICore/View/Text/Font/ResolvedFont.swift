@@ -1,6 +1,7 @@
 // Copyright (C) 2026 Darling contributors
 
 #if canImport(CoreText)
+public import CoreGraphics
 import CoreText
 
 @available(OpenSwiftUI_v7_0, *)
