@@ -36,8 +36,9 @@ package final class LazyContainerState {
         self.list = list
         self.made = made
         childCount = list.count
-        wanted = Set(made ?? [])
-        lastRequest = []
+        // A list can change in the very update that was to make the requested children, so these are still wanted.
+        lastRequest = lastRequest.filter { $0 < childCount }
+        wanted = lastRequest.union(made ?? [])
     }
 
     package func placed(lines: LazyLines, childrenPerLine: Int, isReversed: Bool) {

@@ -92,7 +92,7 @@ extension Layout {
         // Store weak references (including environment) without evaluating inputs.environment
         // while the dynamic container tree is still being built.
         if let geometries = childGeometry.attribute,
-           let graph = GraphHost.currentHost as? ViewGraph {
+           let graph = containerInfo.identifier.graph.graphHost() as? ViewGraph {
             graph.registerScrollAnchorContainer(
                 info: containerInfo,
                 geometries: geometries,
