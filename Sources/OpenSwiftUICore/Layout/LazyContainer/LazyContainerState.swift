@@ -51,6 +51,7 @@ package final class LazyContainerState {
     func update(visible: Range<CGFloat>, length: CGFloat) -> Bool {
         guard made != nil else { return false }
         let window = lines.window(visible: isReversed ? length - visible.upperBound ..< length - visible.lowerBound : visible)
+        lazyTrace("update visible=\(visible) length=\(length) window=\(window) perLine=\(childrenPerLine) made=\(made?.count ?? -1) of \(childCount) total=\(lines.totalExtent)")
         // The first line tells the ideal size across.
         return request(children(ofLines: window).union(children(ofLines: 0 ..< 1)))
     }
@@ -75,6 +76,7 @@ package final class LazyContainerState {
         guard children != lastRequest, !children.subtracting(made ?? []).isEmpty else { return false }
         lastRequest = children
         wanted.formUnion(children)
+        lazyTrace("request \(children.sorted().prefix(24)) callback=\(requestUpdate != nil)")
         requestUpdate?()
         return true
     }
