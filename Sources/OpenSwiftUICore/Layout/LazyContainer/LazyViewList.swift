@@ -5,7 +5,8 @@ package import OpenAttributeGraphShims
 import Foundation
 
 package func lazyTrace(_ text: @autoclosure () -> String) {
-    FileHandle.standardError.write(Data("LZ \(text())\n".utf8))
+    let line = Array("LZ \(text())\n".utf8)
+    _ = line.withUnsafeBytes { write(2, $0.baseAddress, $0.count) }
 }
 
 // MARK: - LazyViewList
