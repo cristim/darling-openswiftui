@@ -171,7 +171,8 @@ struct WindowShouldCloseTests {
             windows[0].performClose(nil)
             windows[1].performClose(nil)
             #expect(asked == ["refusing", "refusing"])
-            #expect(windows.allSatisfy(\.isVisible))
+            let allVisible = windows.allSatisfy(\.isVisible)
+            #expect(allVisible)
         }
     }
 
