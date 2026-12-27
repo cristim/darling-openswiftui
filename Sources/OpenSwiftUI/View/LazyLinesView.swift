@@ -58,6 +58,7 @@ struct LazyLinesView<Orientation: LazyLinesOrientation, Content: View>: View {
 
     var body: some View {
         let revision = $revision
+        lazyTrace("body revision=\(self.revision) all=\(makesAll)")
         state.requestUpdate = {
             var transaction = Transaction()
             transaction.disableAnimations()
@@ -278,6 +279,7 @@ private struct LazyLinesLayout<Orientation: LazyLinesOrientation>: LazyLayout {
         let resolved = resolvedTracks(cross: isVertical ? bounds.width : bounds.height, subviews: subviews, cache: cache)
         guard !resolved.isEmpty else { return }
         let lines = measuredLines(in: resolved, subviews: subviews, cache: cache)
+        lazyTrace("place subviews=\(subviews.count) indices=\(cache.indices.map { Array($0.prefix(24)) } ?? []) of \(cache.childCount) tracks=\(resolved.count) bounds=\(bounds)")
         state.placed(
             lines: lines,
             childrenPerLine: resolved.count,

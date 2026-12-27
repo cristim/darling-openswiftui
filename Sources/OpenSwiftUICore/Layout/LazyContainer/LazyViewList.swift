@@ -2,6 +2,12 @@
 
 package import OpenAttributeGraphShims
 
+import Foundation
+
+package func lazyTrace(_ text: @autoclosure () -> String) {
+    FileHandle.standardError.write(Data("LZ \(text())\n".utf8))
+}
+
 // MARK: - LazyViewList
 
 /// Some of the views of a list, with the identities and traits they have there.
@@ -123,6 +129,7 @@ private struct LazyViewListFilter<L: LazyLayout>: StatefulRule, AsyncAttribute {
     mutating func updateValue() {
         let state = layout.state
         let (list, isChanged) = $base.changedValue()
+        lazyTrace("filter state=\(ObjectIdentifier(state).hashValue & 0xffffff) all=\(layout.makesAll) changed=\(isChanged) hasValue=\(hasValue) revision=\(layout.revision) list=\(type(of: list)) count=\(list.count)")
         guard !layout.makesAll else {
             state.listChanged(to: list, made: nil)
             value = list
@@ -134,6 +141,16 @@ private struct LazyViewListFilter<L: LazyLayout>: StatefulRule, AsyncAttribute {
             state.listChanged(to: list, made: indices)
         }
         let lazy = LazyViewList(base: list, list: $base, indices: state.childrenToMake)
+        lazyTrace("filter want=\(state.childrenToMake.sorted().prefix(24)) got=\(lazy.indices.prefix(24)) ids=\(lazy.viewIdentities.prefix(3))")
+        for index in state.childrenToMake.sorted().prefix(3) {
+            var start = index, seen = 0
+            let ended = list.applySublists(from: &start, list: $base) { sublist in
+                lazyTrace("  from \(index): sublist start=\(sublist.start) count=\(sublist.count) id=\(sublist.id)")
+                seen += 1
+                return seen < 2
+            }
+            lazyTrace("  from \(index): seen=\(seen) rest=\(start) ended=\(ended)")
+        }
         made = Set(lazy.viewIdentities)
         state.made = lazy.indices
         value = lazy
