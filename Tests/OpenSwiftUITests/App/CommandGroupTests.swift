@@ -36,11 +36,16 @@ struct CommandGroupTests {
         let mainMenu = NSMenu()
         menus.show(in: mainMenu)
         #expect(menus.hasCommands)
-        #expect(mainMenu.items.map(\.title) == ["Fonts", "Edit", "Tools", "Help"])
+        #expect(mainMenu.items.map(\.title) == ["Fonts", "File", "Edit", "Tools", "Window", "Help"])
         #expect(mainMenu.items.map { $0.submenu?.items.map(\.title) } == [
-            ["Info", "After", "", "Before", "Quit Fonts"],
-            ["History", "", "Copy Link"],
+            ["Info", "After", "", "Hide Fonts", "", "Before", "Quit Fonts"],
+            ["Close"],
+            [
+                "Undo", "Redo", "History", "",
+                "Cut", "Copy", "Paste", "Paste and Match Style", "Delete", "Select All", "Copy Link",
+            ],
             ["Tool"],
+            ["Minimize", "Zoom"],
             ["Guide"],
         ])
     }

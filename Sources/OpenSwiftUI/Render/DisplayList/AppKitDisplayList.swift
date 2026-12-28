@@ -36,7 +36,8 @@ final class NSViewPlatformViewDefinition: PlatformViewDefinition, @unchecked Sen
             let maskView = _NSInheritedView()
             initView(maskView, kind: .inherited)
             view.wantsLayer = true
-            view.layer?.mask = maskView.layer
+            // Keeps the mask view, and makes its layer the mask of the layer.
+            view.mask = maskView
         default:
             view = kind.isContainer ? _NSInheritedView() : _NSGraphicsView()
         }

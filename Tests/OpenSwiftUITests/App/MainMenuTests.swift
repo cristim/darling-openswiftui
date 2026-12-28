@@ -77,7 +77,7 @@ struct MainMenuTests {
 
         // What AppKit does before it shows the first command menu.
         func openFirstMenu() throws -> NSMenu {
-            let menu = try #require(mainMenu.items[1].submenu)
+            let menu = try #require(mainMenu.items[3].submenu)
             menu.delegate?.menuNeedsUpdate?(menu)
             return menu
         }
@@ -103,7 +103,7 @@ struct MainMenuTests {
     @Test
     func commandMenusFollowTheAppMenuInOrder() {
         let fixture = Fixture()
-        #expect(fixture.titles == ["Fonts", "Tools", "Debug"])
+        #expect(fixture.titles == ["Fonts", "File", "Edit", "Tools", "Debug", "Window"])
     }
 
     @Test
@@ -123,13 +123,13 @@ struct MainMenuTests {
     @Test
     func menuAndItsStateSurviveANewAppBody() throws {
         let fixture = Fixture()
-        let item = fixture.mainMenu.items[1]
+        let item = fixture.mainMenu.items[3]
         try fixture.openFirstMenu().performActionForItem(at: 1)
         #expect(try fixture.openFirstMenu().items[1].title == "Count 1")
         try #require(Self.name).wrappedValue = "Gadgets"
         fixture.update()
-        #expect(fixture.mainMenu.items[1] === item)
-        #expect(fixture.titles == ["Fonts", "Gadgets", "Debug"])
+        #expect(fixture.mainMenu.items[3] === item)
+        #expect(fixture.titles == ["Fonts", "File", "Edit", "Gadgets", "Debug", "Window"])
         #expect(try fixture.openFirstMenu().items[1].title == "Count 1")
     }
 
@@ -138,13 +138,13 @@ struct MainMenuTests {
         let fixture = Fixture()
         try #require(Self.showsTools).wrappedValue = false
         fixture.update()
-        #expect(fixture.titles == ["Fonts", "Debug"])
+        #expect(fixture.titles == ["Fonts", "File", "Edit", "Debug", "Window"])
     }
 
     @Test
     func aRemovedMenuDropsItsDelegateBeforeTheBarFollows() throws {
         let fixture = Fixture()
-        let submenu = try #require(fixture.mainMenu.items[1].submenu)
+        let submenu = try #require(fixture.mainMenu.items[3].submenu)
         try #require(Self.showsTools).wrappedValue = false
         // The search reads the commands again; nothing updated the bar.
         fixture.press("k")

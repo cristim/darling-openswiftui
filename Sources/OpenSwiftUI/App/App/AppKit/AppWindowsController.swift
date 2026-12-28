@@ -66,6 +66,15 @@ final class AppWindowsController {
         }
     }
 
+    /// Opens another window of a window group.
+    static func openNew(_ id: SceneID) {
+        afterUpdate { controller in
+            if let item = controller.graph.rootSceneList?.items.first(where: { $0.id == id }) {
+                controller.present(item)
+            }
+        }
+    }
+
     static func openSettings() {
         afterUpdate { controller in
             guard let item = controller.graph.rootSceneList?.settingsItem else {

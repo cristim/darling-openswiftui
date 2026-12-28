@@ -297,7 +297,13 @@ package struct StyledTextContentView: UnaryView, PrimitiveView, ShapeStyledLeafV
                     styles: shapeStyles,
                     interpolatorGroup: group
                 )
-                // TODO: outputs.applyInterpolatorGroup
+                outputs.applyInterpolatorGroup(
+                    group,
+                    content: view.value,
+                    inputs: newInputs,
+                    animatesSize: false,
+                    defersRender: false
+                )
             }
         } else {
             outputs = makeLeafView(
@@ -342,6 +348,26 @@ package struct StyledTextContentView: UnaryView, PrimitiveView, ShapeStyledLeafV
     }
 }
 
+// MARK: - StyledTextContentView + InterpolatableContent
+
+extension StyledTextContentView: InterpolatableContent {
+    package func requiresTransition(to other: StyledTextContentView) -> Bool {
+        text !== other.text && (
+            text.storage != other.text.storage ||
+            text.layoutProperties != other.text.layoutProperties ||
+            text.styles != other.text.styles
+        )
+    }
+
+    package var appliesTransitionsForSizeChanges: Bool {
+        false
+    }
+
+    package var addsDrawingGroup: Bool {
+        needsDrawingGroup
+    }
+}
+
 // MARK: - TextLayoutProperties
 
 @_spi(Private)
@@ -368,6 +394,10 @@ public struct TextLayoutProperties: Equatable {
     public var maximumLineHeight: CGFloat = MaximumLineHeightKey.defaultValue
 
     public var minimumLineHeight: CGFloat = MinimumLineHeightKey.defaultValue
+
+    #if OPENSWIFTUI_DARLING
+    package var lineHeight: AttributedString.LineHeight?
+    #endif
 
     public var hyphenationFactor: CGFloat = .zero
 
@@ -429,6 +459,9 @@ public struct TextLayoutProperties: Equatable {
         lineHeightMultiple = env.lineHeightMultiple
         maximumLineHeight = env.maximumLineHeight
         minimumLineHeight = env.minimumLineHeight
+        #if OPENSWIFTUI_DARLING
+        lineHeight = env.lineHeight
+        #endif
         hyphenationFactor = env.hyphenationFactor
         hyphenationDisabled = env.hyphenationDisabled
         writingMode = env.writingMode
@@ -476,6 +509,11 @@ public struct TextLayoutProperties: Equatable {
         if minimumLineHeight != old.minimumLineHeight {
             env.minimumLineHeight = minimumLineHeight
         }
+        #if OPENSWIFTUI_DARLING
+        if lineHeight != old.lineHeight {
+            env.lineHeight = lineHeight
+        }
+        #endif
         if hyphenationFactor != old.hyphenationFactor {
             env.hyphenationFactor = hyphenationFactor
         }
@@ -1012,6 +1050,9 @@ extension ResolvedStyledText {
         transitions: [Text.ResolvedProperties.Transition],
         scaleFactorOverride: CGFloat?
     ) -> ResolvedStyledText {
+        #if OPENSWIFTUI_DARLING
+        let storage = layoutProperties.lineHeight.map { storage?.withLineHeight($0) } ?? storage
+        #endif
         let layoutManagerFeatures: Text.ResolvedProperties.Features = [
             .customRenderer,
             .useTextLayoutManager,

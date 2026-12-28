@@ -73,36 +73,6 @@ final class AccessibilityViewElement: NSAccessibilityElement {
         return adjust != nil
     }
 
-    // Darling's NSAccessibilityElement does not declare these methods.
-    #if OPENSWIFTUI_DARLING
-    @objc func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
-        offers(selector) ?? responds(to: selector)
-    }
-
-    @objc func accessibilityPerformPress() -> Bool {
-        press?()
-        return press != nil
-    }
-
-    @objc func accessibilityPerformShowMenu() -> Bool {
-        showMenu?()
-        return showMenu != nil
-    }
-
-    @objc func accessibilityPerformCancel() -> Bool {
-        escape?()
-        return escape != nil
-    }
-
-    @objc func accessibilityPerformDelete() -> Bool {
-        delete?()
-        return delete != nil
-    }
-
-    @objc func accessibilityPerformIncrement() -> Bool { performAdjustment(.increment) }
-
-    @objc func accessibilityPerformDecrement() -> Bool { performAdjustment(.decrement) }
-    #else
     override func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
         offers(selector) ?? super.isAccessibilitySelectorAllowed(selector)
     }
@@ -130,7 +100,6 @@ final class AccessibilityViewElement: NSAccessibilityElement {
     override func accessibilityPerformIncrement() -> Bool { performAdjustment(.increment) }
 
     override func accessibilityPerformDecrement() -> Bool { performAdjustment(.decrement) }
-    #endif
 }
 
 /// The requests of the one view that has the accessibility focus. Hosting views, such as the

@@ -24,6 +24,13 @@ struct SettingsSceneTests {
         }
     }
 
+    private struct RemovedCommandsApp: App {
+        var body: some Scene {
+            WindowGroup { EmptyView() }
+                .commandsRemoved()
+        }
+    }
+
     private struct WindowAndSettingsApp: App {
         var body: some Scene {
             Settings { EmptyView() }
@@ -53,31 +60,40 @@ struct SettingsSceneTests {
         #expect(list.settingsItem != nil)
     }
 
-    private func appMenu(of app: some App) throws -> NSMenu {
+    private func menu(_ index: Int, of app: some App) throws -> NSMenu {
         _ = NSApplication.shared
         let graph = AppGraph(app: app)
         graph.instantiate()
         let menus = AppKitCommandMenus(graph: graph, appName: "Fonts")
         menus.update()
-        #expect(menus.menus.count == 1)
+        #expect(menus.menus.map(\.item.title) == ["Fonts", "File", "Edit", "Window"])
         #expect(!menus.hasCommands)
-        return try #require(menus.menus.first?.item.submenu)
+        return try #require(menus.menus[index].item.submenu)
     }
 
     @Test
     func appMenuShowsSettingsAndQuits() throws {
-        let appMenu = try appMenu(of: SettingsApp())
-        #expect(appMenu.items.map(\.title) == ["About Fonts", "", "Settings\u{2026}", "", "Quit Fonts"])
+        let appMenu = try menu(0, of: SettingsApp())
+        #expect(appMenu.items.map(\.title) == ["About Fonts", "", "Settings\u{2026}", "", "Hide Fonts", "", "Quit Fonts"])
         #expect(appMenu.items[2].keyEquivalent == ",")
         #expect(appMenu.items[2].keyEquivalentModifierMask == .command)
-        #expect(appMenu.items[4].action == #selector(NSApplication.terminate(_:)))
-        #expect(appMenu.items[4].keyEquivalent == "q")
+        #expect(appMenu.items[6].action == #selector(NSApplication.terminate(_:)))
+        #expect(appMenu.items[6].keyEquivalent == "q")
     }
 
     @Test
     func appMenuWithoutASettingsSceneHasNoSettingsItem() throws {
-        let appMenu = try appMenu(of: WindowApp())
-        #expect(appMenu.items.map(\.title) == ["About Fonts", "", "Quit Fonts"])
+        let appMenu = try menu(0, of: WindowApp())
+        #expect(appMenu.items.map(\.title) == ["About Fonts", "", "Hide Fonts", "", "Quit Fonts"])
+    }
+
+    @Test
+    func aWindowGroupHasANewWindowItem() throws {
+        let fileMenu = try menu(1, of: WindowApp())
+        #expect(fileMenu.items.map(\.title) == ["New Window", "", "Close"])
+        #expect(fileMenu.items[0].keyEquivalent == "n")
+        #expect(try menu(1, of: SettingsApp()).items.map(\.title) == ["Close"])
+        #expect(try menu(1, of: RemovedCommandsApp()).items.map(\.title) == ["Close"])
     }
 }
 #endif

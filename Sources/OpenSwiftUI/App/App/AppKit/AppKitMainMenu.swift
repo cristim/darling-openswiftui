@@ -94,13 +94,22 @@ final class AppKitCommandMenus {
     private let graph: AppGraph
     private let appName: String
     private(set) var menus: [AppKitCommandMenu] = []
-    /// Whether there is anything for the main menu but the default items of the app menu.
+    /// Whether the app changes the standard items or adds any.
     private(set) var hasCommands = false
     private var shownTitles: [String] = []
+    private var searchedEvent: NSEvent?
 
     init(graph: AppGraph, appName: String) {
         self.graph = graph
         self.appName = appName
+    }
+
+    /// A search asks every menu in turn, and one update is for all of them.
+    fileprivate func update(searchedFor event: NSEvent?) {
+        if event == nil || event !== searchedEvent {
+            update()
+        }
+        searchedEvent = event
     }
 
     /// Reads the app's commands again. A menu that stays keeps its items, its
@@ -110,7 +119,7 @@ final class AppKitCommandMenus {
         Update.ensure {
             // A change of the app's state may not have reached the commands yet.
             graph.flushTransactions()
-            initializeAppMenu(of: &resolved)
+            initializeStandardItems(of: &resolved)
             let commands = graph.rootCommandsList
             commands?.resolveOperations(into: &resolved)
             hasCommands = commands?.items.contains { if case .operation = $0.value { true } else { false } } ?? false
@@ -151,11 +160,25 @@ final class AppKitCommandMenus {
         }
     }
 
-    /// The items that the groups of the app menu have before the app's commands change them.
-    private func initializeAppMenu(of resolved: inout _ResolvedCommands) {
-        func initialize(_ placement: CommandGroupPlacement, _ item: StandardMenuItem) {
-            let operation = CommandOperation(mutation: .initialize, placement: placement, content: item)
+    /// The items that the standard groups have before the app's commands change them.
+    ///
+    /// Hide Others, Show All and Bring All to Front are missing: Darling's AppKit does nothing for them yet.
+    private func initializeStandardItems(of resolved: inout _ResolvedCommands) {
+        func initialize(_ placement: CommandGroupPlacement, _ content: some View) {
+            let operation = CommandOperation(mutation: .initialize, placement: placement, content: content)
             operation.resolver?(operation, &resolved)
+        }
+        func item(
+            _ title: String,
+            _ selector: String,
+            _ key: KeyEquivalent? = nil,
+            _ modifiers: EventModifiers = .command
+        ) -> StandardMenuItem {
+            StandardMenuItem(
+                title: title,
+                shortcut: key.map { KeyboardShortcut($0, modifiers: modifiers) },
+                action: .send(Selector((selector)))
+            )
         }
         initialize(.appInfo, StandardMenuItem(
             title: "About \(appName)",
@@ -168,11 +191,39 @@ final class AppKitCommandMenus {
                 action: .perform { AppWindowsController.openSettings() }
             ))
         }
+        initialize(.appVisibility, item("Hide \(appName)", "hide:", "h"))
         initialize(.appTermination, StandardMenuItem(
             title: "Quit \(appName)",
             shortcut: KeyboardShortcut("q"),
             action: .send(#selector(NSApplication.terminate(_:)))
         ))
+        // GUESS: with several window groups the item opens the first. The others would need the titles that no group has yet.
+        if let group = graph.rootSceneList?.items.first(where: {
+            if case .windowGroup = $0.value { !$0.options.contains(.commandsRemoved) } else { false }
+        }) {
+            initialize(.newItem, StandardMenuItem(
+                title: "New Window",
+                shortcut: KeyboardShortcut("n"),
+                action: .perform { AppWindowsController.openNew(group.id) }
+            ))
+        }
+        initialize(.saveItem, item("Close", "performClose:", "w"))
+        initialize(.undoRedo, Group {
+            item("Undo", "undo:", "z")
+            item("Redo", "redo:", "z", [.command, .shift])
+        })
+        initialize(.pasteboard, Group {
+            item("Cut", "cut:", "x")
+            item("Copy", "copy:", "c")
+            item("Paste", "paste:", "v")
+            item("Paste and Match Style", "pasteAsPlainText:", "v", [.command, .option, .shift])
+            item("Delete", "delete:")
+            item("Select All", "selectAll:", "a")
+        })
+        initialize(.windowSize, Group {
+            item("Minimize", "performMiniaturize:", "m")
+            item("Zoom", "performZoom:")
+        })
     }
 
     func show(in mainMenu: NSMenu) {
@@ -202,7 +253,9 @@ final class AppKitCommandMenu {
 
     init(id: UUID, menus: AppKitCommandMenus, autoenablesItems: Bool) {
         self.id = id
-        content = AppKitEntriesMenu(autoenablesItems: autoenablesItems) { [unowned menus] _ in menus.update() }
+        content = AppKitEntriesMenu(autoenablesItems: autoenablesItems) { [unowned menus] reader in
+            menus.update(searchedFor: reader.searchedEvent)
+        }
         item.submenu = content.menu
     }
 

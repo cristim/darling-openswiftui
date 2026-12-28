@@ -300,9 +300,39 @@ package struct _ShapeStyle_RenderedShape {
         guard !paint.isClear else { return }
         // Darling: always a shape, never the rect fast path of render(color:), which fills with one colour.
         guard case let .path(path, fillStyle) = shape else {
-            _openSwiftUIUnimplementedFailure()
+            renderMasked(paint: paint)
+            return
         }
         item.value = .content(DisplayList.Content(.shape(path, paint, fillStyle), seed: contentSeed))
+    }
+
+    /// Paints where the image is opaque. As for a path, the paint is laid out in the frame of the shape,
+    /// so a gradient runs from one edge of the view to the other.
+    private mutating func renderMasked(paint: AnyResolvedPaint) {
+        let bounds = CGRect(origin: .zero, size: item.size)
+        let mask: DisplayList.Item
+        switch shape {
+        case let .image(graphicsImage):
+            var image = graphicsImage
+            image.maskColor = .white
+            mask = .init(
+                .content(DisplayList.Content(.image(image), seed: contentSeed)),
+                frame: bounds,
+                identity: .none,
+                version: item.version
+            )
+        case let .alphaMask(maskItem):
+            mask = maskItem
+        case .path, .text, .empty:
+            return
+        }
+        let fill = DisplayList.Item(
+            .content(DisplayList.Content(.shape(Path(bounds.union(mask.frame)), paint, FillStyle()), seed: contentSeed)),
+            frame: bounds,
+            identity: .none,
+            version: item.version
+        )
+        item.value = .effect(.mask(DisplayList(mask)), DisplayList(fill))
     }
 
     private mutating func renderVectorGlyph(
