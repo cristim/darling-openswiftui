@@ -273,6 +273,10 @@ func collapsedSidebarSectionHidesItsRows() throws {
             #expect(drawn == expanded)
             let chevron = try hasChevron(host)
             #expect(chevron)
+            let image = try bitmap(of: host)
+            for y in 0..<44 {
+                print("PROBE expanded=\(expanded) y=\(y) " + (try (100..<140).map { try color(image, x: CGFloat($0), y: CGFloat(y)).alphaComponent > 0 ? "#" : "." }.joined()))
+            }
         }
     }
 }
