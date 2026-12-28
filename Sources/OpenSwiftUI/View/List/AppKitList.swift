@@ -348,7 +348,10 @@ extension ListRows: View {
             case nil: nil
             }
             // On the stack: the row itself was made before and does not see an environment that is set on it.
-            content.transformEnvironment(\.tint) { value in
+            content.transformEnvironment(\.self) { values in
+                print("PROBE place: tint \(values.tintColor.map(String.init(describing:)) ?? "nil") plist \(values.plist.description.prefix(3000))")
+            }
+            .transformEnvironment(\.tint) { value in
                 if let tintColor {
                     value = AnyShapeStyle(tintColor)
                 }
