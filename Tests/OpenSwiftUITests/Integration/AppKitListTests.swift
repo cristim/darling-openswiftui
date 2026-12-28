@@ -462,19 +462,21 @@ func theSelectedRowIsProminentOnlyInAFocusedList() throws {
         window.contentView = host
         defer { window.close() }
 
-        func settle() {
+        @MainActor func settle() {
             for _ in 0..<2 {
                 host.layoutSubtreeIfNeeded()
                 RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
             }
         }
-        func expect(focused: Bool, _ location: SourceLocation = #_sourceLocation) throws {
+        @MainActor func expect(focused: Bool, _ location: SourceLocation = #_sourceLocation) throws {
             settle()
-            #expect(record.isIncreased == [0: false, 1: focused, 2: false], sourceLocation: location)
-            let row = try color(bitmap(of: host), x: 70, y: 45).usingColorSpace(.sRGB)
-            let expected = (focused ? NSColor.selectedContentBackgroundColor : .unemphasizedSelectedContentBackgroundColor)
-                .usingColorSpace(.sRGB)
-            let difference = try abs(#require(row).redComponent - #require(expected).redComponent)
+            let isIncreased = record.isIncreased
+            #expect(isIncreased == [0: false, 1: focused, 2: false], sourceLocation: location)
+            let pixel = try color(bitmap(of: host), x: 70, y: 45)
+            let row = try #require(pixel.usingColorSpace(.sRGB))
+            let background = focused ? NSColor.selectedContentBackgroundColor : .unemphasizedSelectedContentBackgroundColor
+            let expected = try #require(background.usingColorSpace(.sRGB))
+            let difference = abs(row.redComponent - expected.redComponent)
             #expect(difference < 0.05, sourceLocation: location)
         }
 

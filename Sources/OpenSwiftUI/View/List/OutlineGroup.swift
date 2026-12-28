@@ -1,4 +1,4 @@
-import Foundation
+import OpenCoreGraphicsShims
 public import OpenSwiftUICore
 
 // MARK: - OutlineGroup

@@ -268,7 +268,7 @@ extension ListRows: View {
         // Always the same stacks, so that a row keeps its state when its badge comes or goes.
         // The inner one keeps a Divider row horizontal.
         let content = HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 0) { tintedRowContent(row) }
+            tintedRowContent(row)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if badge != 0 {
                 Text(verbatim: String(badge))
@@ -348,19 +348,21 @@ extension ListRows: View {
 
     @ViewBuilder
     private func tintedRowContent(_ row: Row) -> some View {
+        let content = VStack(alignment: .leading, spacing: 0) { row.content }
         if #available(OpenSwiftUI_v3_0, *) {
             let tintColor: Color? = switch row.content[ListItemTintTraitKey.self]?.storage {
             case let .fixed(color), let .preferred(color): color
             case .monochrome: .primary
             case nil: nil
             }
-            row.content.transformEnvironment(\.tint) { value in
+            // On the stack: the row itself was made before and does not see an environment that is set on it.
+            content.transformEnvironment(\.tint) { value in
                 if let tintColor {
                     value = AnyShapeStyle(tintColor)
                 }
             }
         } else {
-            row.content
+            content
         }
     }
 

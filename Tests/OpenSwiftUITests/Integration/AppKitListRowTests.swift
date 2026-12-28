@@ -118,7 +118,7 @@ struct AppKitListRowTests {
         let plain = try #require(frames[2])
         #expect(inset.minX - plain.minX == 20)
         #expect(plain.maxX - inset.maxX == 40)
-        #expect(plain.minY - inset.maxY == 7 + 4)
+        #expect(plain.minY - inset.maxY == 11)
         #expect(inset.minY == 3)
     }
 
