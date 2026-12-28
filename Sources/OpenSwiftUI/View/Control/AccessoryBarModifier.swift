@@ -9,7 +9,7 @@ import OpenSwiftUICore
 @_spi(Private)
 @available(OpenSwiftUI_v5_0, *)
 extension View {
-    /// Puts `content` in a bar above this view.
+    /// Guess: puts `content` in a bar above this view.
     nonisolated public func accessoryBar<Content>(
         @ViewBuilder content: () -> Content
     ) -> some View where Content: View {
@@ -20,7 +20,7 @@ extension View {
         }
     }
 
-    /// Adds an information button after this view.
+    /// Guess: adds an information button after this view.
     nonisolated public func formInfoAction(action: @escaping () -> Void) -> some View {
         HStack {
             self

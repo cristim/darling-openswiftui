@@ -23,6 +23,8 @@ struct AccessoryBarModifierTests {
     @Test
     func theInformationButtonFollowsTheView() {
         let view = Text("row").formInfoAction {}
-        #expect(String(describing: type(of: view)).hasPrefix("HStack<TupleView<(Text, "))
+        let name = String(describing: type(of: view))
+        #expect(name.hasPrefix("HStack<TupleView<(Text, "))
+        #expect(name.contains("Button<"))
     }
 }

@@ -25,7 +25,7 @@ private struct OnFocusModifier: ViewModifier {
 @_spi(Private)
 @available(OpenSwiftUI_v5_0, *)
 extension View {
-    /// Calls `action` with true when this view gets the focus, and with false when it loses it.
+    /// Guess: calls `action` with true when this view gets the focus, and with false when it loses it.
     nonisolated public func onFocus(_ action: @escaping (Bool) -> Void) -> some View {
         modifier(OnFocusModifier(action: action))
     }
