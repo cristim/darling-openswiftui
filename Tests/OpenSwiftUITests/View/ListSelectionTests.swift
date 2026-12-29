@@ -66,4 +66,27 @@ struct ListSelectionTests {
         _ = selection.click(2, rows: [1, 2, 3], anchor: 2, extending: false, toggling: true)
         #expect(selected == 2)
     }
+
+    // Observed on macOS 26 with bindings that count their writes.
+    @Test
+    func aSelectionThatStaysTheSameIsNotWritten() {
+        var several: Set<Int> = [2], one: Int? = 2, required = 2
+        var writes = 0
+        let selections: [ListSelection<Int>] = [
+            .set(Binding(get: { several }, set: { several = $0; writes += 1 })),
+            .optional(Binding(get: { one }, set: { one = $0; writes += 1 })),
+            .required(Binding(get: { required }, set: { required = $0; writes += 1 })),
+        ]
+        for selection in selections {
+            writes = 0
+            _ = selection.click(2, rows: [1, 2, 3], anchor: nil, extending: false, toggling: false)
+            _ = selection.click(2, rows: [1, 2, 3], anchor: 2, extending: true, toggling: false)
+            #expect(writes == 0)
+            let anchor = selection.click(3, rows: [1, 2, 3], anchor: 2, extending: false, toggling: false)
+            #expect(writes == 1 && anchor == 3 && selection.values == [3])
+        }
+        writes = 0
+        _ = selections[2].click(3, rows: [1, 2, 3], anchor: 3, extending: false, toggling: true)
+        #expect(writes == 0)
+    }
 }
