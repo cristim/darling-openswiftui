@@ -4,7 +4,7 @@
 
 import Foundation
 @testable import OpenSwiftUI
-import OpenSwiftUICore
+@_spi(Private) import OpenSwiftUICore
 import Testing
 
 #if os(macOS)
