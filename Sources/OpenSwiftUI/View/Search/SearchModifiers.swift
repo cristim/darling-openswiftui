@@ -10,8 +10,34 @@ import AppKit
 /// The placement of a search field in a view hierarchy.
 @available(OpenSwiftUI_v3_0, *)
 public struct SearchFieldPlacement: Sendable {
+    /// The display mode of a search field placed in a navigation bar drawer.
+    public struct NavigationBarDrawerDisplayMode: Sendable {
+        package enum Kind: Equatable, Hashable, Sendable {
+            case automatic
+            case always
+        }
+
+        package let kind: Kind
+
+        private init(kind: Kind) {
+            self.kind = kind
+        }
+
+        /// Displays the search field automatically based on scroll position and context.
+        public static var automatic: NavigationBarDrawerDisplayMode {
+            NavigationBarDrawerDisplayMode(kind: .automatic)
+        }
+
+        /// Always displays the search field in the navigation bar drawer.
+        public static var always: NavigationBarDrawerDisplayMode {
+            NavigationBarDrawerDisplayMode(kind: .always)
+        }
+    }
+
     package enum Role: Equatable, Sendable {
         case automatic
+        case toolbar
+        case navigationBarDrawer(NavigationBarDrawerDisplayMode.Kind)
     }
 
     package var role: Role
@@ -23,6 +49,23 @@ public struct SearchFieldPlacement: Sendable {
     /// Places the search field automatically based on the surrounding context.
     public static var automatic: SearchFieldPlacement {
         SearchFieldPlacement(role: .automatic)
+    }
+
+    /// Places the search field in the toolbar.
+    public static var toolbar: SearchFieldPlacement {
+        SearchFieldPlacement(role: .toolbar)
+    }
+
+    /// Places the search field in the navigation bar drawer with automatic display behavior.
+    public static var navigationBarDrawer: SearchFieldPlacement {
+        navigationBarDrawer(displayMode: .automatic)
+    }
+
+    /// Places the search field in the navigation bar drawer with the specified display mode.
+    public static func navigationBarDrawer(
+        displayMode: NavigationBarDrawerDisplayMode
+    ) -> SearchFieldPlacement {
+        SearchFieldPlacement(role: .navigationBarDrawer(displayMode.kind))
     }
 }
 
@@ -83,14 +126,20 @@ where C: RandomAccessCollection, C: RangeReplaceableCollection, T: View, C.Eleme
 }
 
 @available(OpenSwiftUI_v3_0, *)
-struct SearchableTextModifier: ViewModifier {
+nonisolated struct SearchableTextModifier: ViewModifier {
     let text: Binding<String>
-    // Automatic is the only placement, and it is the toolbar on macOS.
+    let isPresented: Binding<Bool>?
     let placement: SearchFieldPlacement
-    let prompt: Text
+    let prompt: Text?
 
-    nonisolated init(text: Binding<String>, placement: SearchFieldPlacement, prompt: Text) {
+    init(
+        text: Binding<String>,
+        isPresented: Binding<Bool>? = nil,
+        placement: SearchFieldPlacement,
+        prompt: Text?
+    ) {
         self.text = text
+        self.isPresented = isPresented
         self.placement = placement
         self.prompt = prompt
     }
@@ -99,10 +148,12 @@ struct SearchableTextModifier: ViewModifier {
     func body(content: Content) -> some View {
         #if os(macOS)
         content.toolbar {
-            ToolbarItem {
-                // GUESS: a fixed width, as a toolbar item takes the ideal size of its view.
-                AppKitSearchField(text: text, prompt: prompt).frame(width: 180)
-            }
+            (isPresented?.wrappedValue ?? true)
+                ? ToolbarItem(placement: .automatic) {
+                    // GUESS: a fixed width, as a toolbar item takes the ideal size of its view.
+                    AppKitSearchField(text: text, prompt: prompt).frame(width: 180)
+                }
+                : nil
         }
         #else
         content
@@ -113,7 +164,7 @@ struct SearchableTextModifier: ViewModifier {
 #if os(macOS)
 private struct AppKitSearchField: NSViewRepresentable {
     @Binding var text: String
-    let prompt: Text
+    let prompt: Text?
 
     func makeNSView(context: Context) -> NSSearchField {
         let view = NSSearchField()
@@ -128,7 +179,7 @@ private struct AppKitSearchField: NSViewRepresentable {
 
     func updateNSView(_ view: NSSearchField, context: Context) {
         context.coordinator.text = $text
-        let placeholder = prompt.resolveString(in: context.environment)
+        let placeholder = prompt?.resolveString(in: context.environment) ?? ""
         if view.placeholderString != placeholder { view.placeholderString = placeholder }
         if view.stringValue != text { view.stringValue = text }
     }
@@ -152,10 +203,17 @@ private struct AppKitSearchField: NSViewRepresentable {
             self.text = text
         }
 
+        #if OPENSWIFTUI_DARLING
+        override func controlTextDidChange(_ notification: Notification) {
+            guard let field = notification.object as? NSSearchField, text.wrappedValue != field.stringValue else { return }
+            text.wrappedValue = field.stringValue
+        }
+        #else
         @objc func controlTextDidChange(_ notification: Notification) {
             guard let field = notification.object as? NSSearchField, text.wrappedValue != field.stringValue else { return }
             text.wrappedValue = field.stringValue
         }
+        #endif
     }
 }
 
