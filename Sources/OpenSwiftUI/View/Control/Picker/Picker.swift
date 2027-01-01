@@ -96,9 +96,6 @@ extension Picker: View {
         ) {
             content
         }
-        #if os(macOS)
-        .modifier(UnsupportedInMenus())
-        #endif
     }
 }
 
@@ -165,6 +162,9 @@ private struct PickerOptions<Label: View, Selection: Hashable>: _VariadicView.Un
 @available(OpenSwiftUI_v1_0, *)
 private struct ResolvedPicker<Label: View, Selection: Hashable> {
     @Environment(\.pickerStyle) private var style
+    #if os(macOS)
+    @Environment(\.collectsMenuItems) private var collectsMenuItems
+    #endif
     var selection: Binding<Selection>
     var label: Label
     var currentValueLabelBox: (any AnyViewBox)?
@@ -186,13 +186,51 @@ private struct ResolvedPicker<Label: View, Selection: Hashable> {
 @available(OpenSwiftUI_v1_0, *)
 extension ResolvedPicker: View {
     var body: some View {
-        style.makePicker(
+        #if os(macOS)
+        if collectsMenuItems {
+            menuItems
+        } else {
+            styled
+        }
+        #else
+        styled
+        #endif
+    }
+
+    @MainActor
+    private var styled: some View {
+        (style ?? MenuPickerStyle()).makePicker(
             selection: selection,
             label: AnyView(label),
             currentValueLabel: currentValueLabelBox?.erased(),
             children: children
         )
     }
+
+    #if os(macOS)
+    // A `.menu` style makes a submenu, any other is shown inline.
+    @MainActor
+    @ViewBuilder private var menuItems: some View {
+        let items = Group {
+            ForEach(children.pickerOptions(of: Selection.self)) { option in
+                Color.clear.modifier(MenuButtonModifier(
+                    label: option.view,
+                    action: { selection.wrappedValue = option.value },
+                    state: selection.wrappedValue == option.value ? .on : .off,
+                    followsLabel: true
+                ))
+                // The option's own shortcut, not one that is set on the picker.
+                .environment(\.keyboardShortcut, option.view[KeyboardShortcutPickerOptionTraitKey.self])
+            }
+            PickerFooter(children: children)
+        }
+        if style is MenuPickerStyle {
+            SubmenuItem(label: label, content: items)
+        } else {
+            items
+        }
+    }
+    #endif
 }
 
 @available(OpenSwiftUI_v6_0, *)
