@@ -281,6 +281,27 @@ struct MenuItemCollectionTests {
     }
 
     @Test
+    func pickerSectionsKeepTheirTitlesAndSeparation() throws {
+        let menu = entries(Picker("Size", selection: .constant(1)) {
+            Section("Small") {
+                Text("One").tag(1)
+            }
+            Section("Large") {
+                Text("Two").tag(2)
+            }
+        })
+        try #require(titles(menu) == ["Small", "One", "-", "Large", "Two"])
+        guard case let .item(_, _, isEnabled, _, _) = menu[0],
+              case let .item(_, _, _, _, state) = menu[1]
+        else {
+            Issue.record("expected a title and an option")
+            return
+        }
+        #expect(!isEnabled)
+        #expect(state == .on)
+    }
+
+    @Test
     func menuStylePickerIsASubmenu() throws {
         let menu = entries(Picker("Size", selection: .constant(1)) {
             Text("One").tag(1)
