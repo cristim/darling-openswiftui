@@ -111,6 +111,8 @@ final class AppKitEntriesMenu: NSObject, NSMenuDelegate {
     let reader = MenuReader()
     private let willUpdate: (MenuReader) -> Void
     private var actions: [MenuEntry.Action] = []
+    // Tags don't repeat: a chosen item of an earlier build can still send its action, which must then do nothing.
+    private var firstTag = 0
     private var isEnabled: [Bool] = []
 
     /// `willUpdate` runs before a request of AppKit reads the content.
@@ -136,6 +138,8 @@ final class AppKitEntriesMenu: NSObject, NSMenuDelegate {
         guard menu.delegate === self else {
             return
         }
+        // One more than the count, which a submenu or separator at the end has as its tag.
+        firstTag += actions.count + 1
         actions.removeAll()
         isEnabled.removeAll()
         menu.removeAllItems()
@@ -144,7 +148,7 @@ final class AppKitEntriesMenu: NSObject, NSMenuDelegate {
 
     private func add(_ entries: [MenuEntry], to menu: NSMenu) {
         for entry in entries {
-            let item = makeMenuItem(entry, tag: actions.count, target: self, action: #selector(performEntry(_:)))
+            let item = makeMenuItem(entry, tag: firstTag + actions.count, target: self, action: #selector(performEntry(_:)))
             switch entry {
             case let .item(_, _, enabled, action, _):
                 actions.append(action)
@@ -192,7 +196,8 @@ final class AppKitEntriesMenu: NSObject, NSMenuDelegate {
 
     @objc
     func performEntry(_ sender: NSMenuItem) {
-        guard actions.indices.contains(sender.tag), case let .perform(perform) = actions[sender.tag] else {
+        let index = sender.tag - firstTag
+        guard actions.indices.contains(index), case let .perform(perform) = actions[index] else {
             return
         }
         perform()
@@ -209,7 +214,7 @@ final class AppKitEntriesMenu: NSObject, NSMenuDelegate {
     #endif
 
     fileprivate func isEntryEnabled(_ tag: Int) -> Bool {
-        isEnabled.indices.contains(tag) && isEnabled[tag]
+        isEnabled.indices.contains(tag - firstTag) && isEnabled[tag - firstTag]
     }
 }
 

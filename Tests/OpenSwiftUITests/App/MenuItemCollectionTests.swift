@@ -40,6 +40,28 @@ struct MenuItemCollectionTests {
         }
     }
 
+    // The menu can be built again between the choice of an item and its action.
+    @Test
+    func anItemOfAnEarlierBuildRunsNothing() throws {
+        var ran: [String] = []
+        var name = "old"
+        let menu = AppKitEntriesMenu { reader in
+            let title = name
+            reader.setContent(AnyView(Button(title) { ran.append(title) }))
+        }
+        menu.menuNeedsUpdate(menu.menu)
+        let chosen = try #require(menu.menu.items.first)
+        name = "new"
+        menu.menuNeedsUpdate(menu.menu)
+        menu.performEntry(chosen)
+        #expect(ran == [])
+        #expect(!menu.validateMenuItem(chosen))
+        let current = try #require(menu.menu.items.first)
+        #expect(menu.validateMenuItem(current))
+        menu.performEntry(current)
+        #expect(ran == ["new"])
+    }
+
     private var editMenu: some View {
         Menu {
             Button("Copy") {}
