@@ -138,7 +138,7 @@ final class AppKitEntriesMenu: NSObject, NSMenuDelegate {
         guard menu.delegate === self else {
             return
         }
-        // One more than the count, which a submenu or separator at the end has as its tag.
+        // Plus one: tag 0 stays with submenu parents and separators, which run nothing.
         firstTag += actions.count + 1
         actions.removeAll()
         isEnabled.removeAll()
