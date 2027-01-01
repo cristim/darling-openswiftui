@@ -181,7 +181,12 @@ private struct PopoverHost<Content: View>: NSViewRepresentable {
                 self.controller = controller
                 self.popover = popover
             }
-            controller.host.environmentOverride = environment
+            var presentedEnvironment = environment
+            presentedEnvironment.listSymbolColor = nil
+            if #available(OpenSwiftUI_v5_0, *) {
+                presentedEnvironment.backgroundProminence = .standard
+            }
+            controller.host.environmentOverride = presentedEnvironment
             let ideal = controller.view.intrinsicContentSize
             let size = CGSize(width: max(1, ideal.width), height: max(1, ideal.height))
             let rect = positioningRect(for: configuration.anchor, direction: environment.layoutDirection)

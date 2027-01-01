@@ -633,12 +633,7 @@ extension Text {
                 styles.append(style)
                 features.insert(.keyColor)
             }
-            return Color.Resolved(
-                linearRed: -1,
-                linearGreen: -1,
-                linearBlue: Float(index) / 1024,
-                opacity: 1
-            )
+            return .key(forStyle: index)
         }
     }
 }

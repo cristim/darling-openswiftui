@@ -169,6 +169,15 @@ open class NSHostingController<Content>: NSViewController where Content: View {
         }
     }
 
+    /// Tells AppKit when the ideal size of the content is another one. `preferredContentSize` computes that size when it
+    /// is read, but only the setter makes a window, a popover or a container take it.
+    func hostingViewDidUpdateConstraints() {
+        guard sizingOptions.contains(.preferredContentSize) else { return }
+        let size = host.idealSize()
+        guard size != super.preferredContentSize else { return }
+        preferredContentSize = size
+    }
+
     open override var identifier: NSUserInterfaceItemIdentifier? {
         didSet {
             host.identifier = identifier

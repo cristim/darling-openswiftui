@@ -41,6 +41,11 @@ extension EnvironmentValues {
     public var isPresented: Bool {
         self[IsSheetPresentedKey.self]
     }
+
+    /// Whether the view is currently presented inside a sheet.
+    public var isSheetPresented: Bool {
+        self[IsSheetPresentedKey.self]
+    }
 }
 
 /// Whether a view is presented, and a way to dismiss it.
@@ -279,14 +284,14 @@ nonisolated private struct SheetHost<Content: View>: NSViewRepresentable {
         private func preferredSize() -> CGSize {
             let host = controller.host
             guard #available(OpenSwiftUI_v6_0, *),
-                  let sizing = host.preferenceValue(PresentationSizingKey.self) else {
+                  let sizing = host.preferenceValue(PresentationSizingPreferenceKey.self) else {
                 limitToContent(true)
                 return host.idealSize()
             }
             let root = PresentationSizingRoot { proposal in
                 host.sizeThatFits(_ProposedSize(width: proposal.width, height: proposal.height))
             }
-            let proposed = sizing.proposedSize(for: root, context: PresentationSizingContext())
+            let proposed = sizing.proposedSize(for: root, context: PresentationSizingContext(containerSize: .zero))
             limitToContent(sizing is FittedPresentationSizing || (proposed.width == nil && proposed.height == nil))
             // The sizing chooses what the content is offered, and the sheet takes the size of the content.
             return root.sizeThatFits(proposed)
@@ -310,6 +315,10 @@ nonisolated private struct SheetHost<Content: View>: NSViewRepresentable {
 
         private func updateEnvironment(_ environment: EnvironmentValues) {
             var environment = environment
+            environment.listSymbolColor = nil
+            if #available(OpenSwiftUI_v5_0, *) {
+                environment.backgroundProminence = .standard
+            }
             if #available(macOS 12.0, *) {
                 environment[IsSheetPresentedKey.self] = true
                 environment[SheetDismissKey.self] = DismissAction { [weak self] in

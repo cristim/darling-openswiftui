@@ -6,6 +6,9 @@
 //  Status: WIP
 //  ID: 28161D0154DF546094400EFEC8044F4B (SwiftUI)
 
+#if os(macOS)
+import AppKit
+#endif
 import OpenAttributeGraphShims
 import OpenCoreGraphicsShims
 @_spi(ForOpenSwiftUIOnly)
@@ -177,6 +180,7 @@ public struct AccessibilityAttachmentModifier: PrimitiveViewModifier, MultiViewM
             attachment.label = attachment.label?.resolved(in: environment)
             attachment.hint = attachment.hint?.resolved(in: environment)
             attachment.value = attachment.value?.resolved(in: environment)
+            attachment.inputLabels = attachment.inputLabels?.map { $0.resolved(in: environment) }
             for index in attachment.actions.indices {
                 attachment.actions[index].name = attachment.actions[index].name?.resolved(in: environment)
             }
@@ -214,13 +218,33 @@ package struct AccessibilityAttachment {
         }
     }
 
+    enum ActivationPoint: Equatable {
+        case point(CGPoint)
+        case unitPoint(UnitPoint)
+    }
+
+    enum CustomAttributeValue: Equatable, Sendable {
+        case string(String)
+        case bool(Bool)
+    }
+
     package var isHidden = false
+    var isAutomationHidden: Bool?
+    var customAttributes: [String: CustomAttributeValue] = [:]
     var identifier: String?
     var label: Label?
     var hint: Label?
     var value: Label?
     /// AppKit has no public property for it, so no element reports it.
     var textContentType: AccessibilityTextContentType?
+    #if os(macOS)
+    var role: NSAccessibility.Role?
+    #endif
+    var sortPriority: Double?
+    var respondsToUserInteraction: Bool?
+    var inputLabels: [Label]?
+    var scrollAction: ((Edge) -> Void)?
+    var activationPoint: ActivationPoint?
     var behavior: AccessibilityChildBehavior?
     var actions: [Action] = []
     var showMenu: (() -> Void)?
@@ -242,7 +266,12 @@ package struct AccessibilityAttachment {
     }
 
     var hasContent: Bool {
-        identifier != nil || label != nil || hint != nil || value != nil || !actions.isEmpty ||
+        #if os(macOS)
+        if role != nil {
+            return true
+        }
+        #endif
+        return identifier != nil || label != nil || hint != nil || value != nil || !actions.isEmpty ||
             showMenu != nil || escape != nil || delete != nil ||
             adjust != nil || !focusRequests.isEmpty
     }

@@ -4,6 +4,14 @@ import Foundation
 @testable import OpenSwiftUICore
 import Testing
 
+private func makeSaturatedView(_ amount: Double) -> some View {
+    Color.red.saturation(amount)
+}
+
+private func saturationEffectsEqual(_ a: Double, _ b: Double) -> Bool {
+    _SaturationEffect(amount: a) == _SaturationEffect(amount: b)
+}
+
 @MainActor
 struct ColorEffectTests {
     @Test
@@ -55,5 +63,42 @@ struct ColorEffectTests {
             Issue.record("Expected a luminance to alpha filter")
             return
         }
+    }
+
+    @Test
+    func saturationEffectProducesFilterAnimatesAndComparesAmount() throws {
+        var effect = _SaturationEffect(amount: 0.25)
+        #expect(effect.amount == 0.25)
+        #expect(effect.animatableData == 0.25)
+        effect.animatableData = 1.5
+        #expect(effect.amount == 1.5)
+
+        guard case let .filter(.saturation(value)) = effect.effectValue(size: .zero) else {
+            Issue.record("Expected a saturation filter")
+            return
+        }
+        #expect(value == 1.5)
+
+        // Identity (1.0) and negative values pass through unclamped.
+        guard case let .filter(identityFilter) = _SaturationEffect(amount: 1.0).effectValue(size: .zero) else {
+            Issue.record("Expected a saturation filter for 1.0")
+            return
+        }
+        #expect(identityFilter.isIdentity)
+
+        guard case let .filter(.saturation(negative)) = _SaturationEffect(amount: -0.5).effectValue(size: .zero) else {
+            Issue.record("Expected a saturation filter for -0.5")
+            return
+        }
+        #expect(negative == -0.5)
+
+        #expect(saturationEffectsEqual(0.0, 0.0))
+        #expect(!saturationEffectsEqual(0.0, 1.0))
+        #expect(!saturationEffectsEqual(.nan, .nan))
+
+        let view: Any = makeSaturatedView(0.5)
+        let modified = try #require(view as? ModifiedContent<Color, _SaturationEffect>)
+        #expect(modified.content == .red)
+        #expect(modified.modifier == _SaturationEffect(amount: 0.5))
     }
 }

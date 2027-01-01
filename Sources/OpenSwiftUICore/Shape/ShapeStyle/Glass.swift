@@ -8,10 +8,65 @@ public import Foundation
 @available(OpenSwiftUI_v7_0, *)
 @available(visionOS, unavailable)
 public struct Glass: Equatable, Sendable {
-    /// The regular variant, the only one there is so far.
-    public static var regular: Glass { Glass() }
+    internal enum Variant: Equatable, Sendable {
+        case regular
+        case clear
+        case identity
+    }
 
-    private init() {}
+    internal let variant: Variant
+    internal let tintColor: Color?
+    internal let isInteractive: Bool
+
+    /// The regular variant of Liquid Glass.
+    public static var regular: Glass { Glass(variant: .regular) }
+
+    /// The clear, higher-transparency variant of Liquid Glass.
+    public static var clear: Glass { Glass(variant: .clear) }
+
+    /// The identity variant, representing no glass effect.
+    public static var identity: Glass { Glass(variant: .identity) }
+
+    private init(variant: Variant, tintColor: Color? = nil, isInteractive: Bool = false) {
+        self.variant = variant
+        self.tintColor = tintColor
+        self.isInteractive = isInteractive
+    }
+
+    /// Returns a copy of the glass configured with the given tint color.
+    public func tint(_ color: Color?) -> Glass {
+        Glass(variant: variant, tintColor: color, isInteractive: isInteractive)
+    }
+
+    /// Returns a copy of the glass configured to be interactive or non-interactive.
+    public func interactive(_ isEnabled: Bool = true) -> Glass {
+        Glass(variant: variant, tintColor: tintColor, isInteractive: isEnabled)
+    }
+}
+
+@available(OpenSwiftUI_v7_0, *)
+@available(visionOS, unavailable)
+internal struct GlassShapeStyle: ShapeStyle, Equatable {
+    let glass: Glass
+
+    internal var material: Material? {
+        switch glass.variant {
+        case .regular:
+            return .regular
+        case .clear:
+            return .ultraThin
+        case .identity:
+            return nil
+        }
+    }
+
+    func _apply(to shape: inout _ShapeStyle_Shape) {
+        if let material {
+            material._apply(to: &shape)
+        } else {
+            Color.clear._apply(to: &shape)
+        }
+    }
 }
 
 /// The shape of a glass effect that is given none: a capsule.
@@ -36,8 +91,10 @@ extension View {
     ///         .padding()
     ///         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 12))
     ///
-    /// The glass is simplified: it is the regular ``Material``, a translucent color. What is behind it shows through
-    /// without blur or refraction, and the view in front of it gets no highlights.
+    /// The glass is simplified: `.regular` uses ``Material/regular``, `.clear` uses ``Material/ultraThin``,
+    /// and `.identity` renders transparently with no glass backdrop. Tint and interactivity are stored on
+    /// ``Glass`` but are not visually rendered yet. What is behind the view shows through without blur or
+    /// refraction, and the view in front of it gets no highlights.
     ///
     /// - Parameters:
     ///   - glass: The variant of the glass.
@@ -48,6 +105,6 @@ extension View {
         _ glass: Glass = .regular,
         in shape: some Shape = DefaultGlassEffectShape()
     ) -> some View {
-        background(Material.regular, in: shape)
+        background(GlassShapeStyle(glass: glass), in: shape)
     }
 }

@@ -89,6 +89,26 @@ struct NavigationTitleTests {
     }
 
     @Test
+    func aTextSubtitleReachesTheWindow() async throws {
+        guard #available(macOS 11.0, *) else { return }
+        _ = NSApplication.shared
+        let frame = CGRect(x: 0, y: 0, width: 300, height: 200)
+        let window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let host = NSHostingView(rootView: Color.blue.navigationSubtitle(Text(verbatim: "5 items")))
+        host.sizingOptions = []
+        host.frame = frame
+        window.contentView = host
+        let end = Date().addingTimeInterval(3)
+        while window.subtitle != "5 items", Date() < end {
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        #expect(window.subtitle == "5 items")
+    }
+
+    @Test
     func hiddenVisibilityHidesTheTitleUntilItIsRemoved() async throws {
         guard #available(macOS 11.0, *) else { return }
         let fixture = TitleFixture(visibility: .hidden)

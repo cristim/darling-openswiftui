@@ -7,6 +7,12 @@ public import OpenSwiftUICore
 @available(OpenSwiftUI_v1_0, *)
 public protocol ListStyle {}
 
+/// The list style that suits the platform: on macOS it looks like the inset style.
+@available(OpenSwiftUI_v1_0, *)
+public struct DefaultListStyle: ListStyle {
+    public init() {}
+}
+
 /// A list style with inset rows and selection highlights.
 @available(OpenSwiftUI_v2_0, *)
 public struct InsetListStyle: ListStyle {
@@ -49,6 +55,11 @@ public struct SidebarListStyle: ListStyle {
     public init() {}
 }
 
+@available(OpenSwiftUI_v1_0, *)
+extension ListStyle where Self == DefaultListStyle {
+    public static var automatic: Self { .init() }
+}
+
 @available(OpenSwiftUI_v2_0, *)
 extension ListStyle where Self == InsetListStyle {
     public static var inset: Self { .init() }
@@ -84,7 +95,7 @@ extension View {
 
 struct AppKitListStyle: Sendable {
     enum Appearance: Sendable {
-        case automatic
+        case plain
         case inset
         case sidebar
         case bordered
@@ -92,17 +103,38 @@ struct AppKitListStyle: Sendable {
 
     let appearance: Appearance
     let alternatesRows: Bool?
+    /// The space at the sides of a row, inside its highlight.
+    let rowMargin: CGFloat
+    /// Whether automatic labels in rows take the list's symbol color (tables do not).
+    let stylesLabelSymbols: Bool
 
-    static let automatic = Self(appearance: .automatic, alternatesRows: nil)
+    static let automatic = Self(appearance: .inset, alternatesRows: nil)
+    /// The rows of a table without a style, whose cells bring their own margins.
+    static let table = Self(appearance: .plain, alternatesRows: nil, rowMargin: 0, stylesLabelSymbols: false)
+    /// The rows of an inset table.
+    static let insetTable = Self(appearance: .inset, alternatesRows: nil, stylesLabelSymbols: false)
 
     /// Whether rows are inset from the edges and highlighted with rounded corners.
     var insetsRows: Bool {
         appearance == .inset || appearance == .sidebar
     }
 
-    private init(appearance: Appearance, alternatesRows: Bool?) {
+    /// The space before every section but the first.
+    var sectionGap: CGFloat {
+        switch appearance {
+        case .plain: 0
+        case .sidebar: 13
+        case .inset, .bordered: 20
+        }
+    }
+
+    private init(
+        appearance: Appearance, alternatesRows: Bool?, rowMargin: CGFloat? = nil, stylesLabelSymbols: Bool = true
+    ) {
         self.appearance = appearance
         self.alternatesRows = alternatesRows
+        self.rowMargin = rowMargin ?? (appearance == .bordered ? 6 : 8)
+        self.stylesLabelSymbols = stylesLabelSymbols
     }
 
     @available(OpenSwiftUI_v1_0, *)
@@ -113,6 +145,8 @@ struct AppKitListStyle: Sendable {
             self.init(appearance: .sidebar, alternatesRows: nil)
         } else if #available(OpenSwiftUI_v3_0, *), let bordered = style as? BorderedListStyle {
             self.init(appearance: .bordered, alternatesRows: bordered.alternatesRows)
+        } else if style is PlainListStyle {
+            self.init(appearance: .plain, alternatesRows: nil)
         } else {
             self = .automatic
         }

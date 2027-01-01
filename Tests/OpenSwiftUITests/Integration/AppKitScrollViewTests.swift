@@ -42,7 +42,10 @@ func verticalScrollViewUsesRealDocumentAndHidesIndicators() throws {
         #expect(!viewport.hasVerticalScroller && !viewport.hasHorizontalScroller)
         #expect(document.frame.width == viewport.contentView.bounds.width)
         #expect(document.frame.height >= 380)
-        viewport.contentView.scroll(to: NSPoint(x: 45, y: 90))
+        // `scroll(to:)` itself does not limit the position on macOS.
+        var target = viewport.contentView.bounds
+        target.origin = NSPoint(x: 45, y: 90)
+        viewport.contentView.scroll(to: viewport.contentView.constrainBoundsRect(target).origin)
         #expect(viewport.contentView.bounds.origin.x == 0)
         #expect(viewport.contentView.bounds.origin.y == 90)
     }

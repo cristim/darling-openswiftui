@@ -97,8 +97,8 @@ struct SidebarCommandsTests {
     func theViewMenuComesBeforeTheCommandMenus() throws {
         let menus = commandMenus(SidebarApp())
         let mainMenu = mainMenu(menus)
-        #expect(mainMenu.items.dropFirst().map(\.title) == ["View", "Tools"])
-        let viewMenu = try #require(mainMenu.items[1].submenu)
+        #expect(mainMenu.items.dropFirst().map(\.title) == ["File", "Edit", "View", "Tools", "Window"])
+        let viewMenu = try #require(mainMenu.items[3].submenu)
         let item = try #require(viewMenu.items.first)
         #expect(viewMenu.items.count == 1)
         #expect(item.title == "Toggle Sidebar")
@@ -117,7 +117,7 @@ struct SidebarCommandsTests {
         application.delegate = nil
         let menus = commandMenus(SidebarApp())
         let mainMenu = mainMenu(menus)
-        let viewMenu = try #require(mainMenu.items[1].submenu)
+        let viewMenu = try #require(mainMenu.items[3].submenu)
         viewMenu.update()
         #expect(viewMenu.items.first?.isEnabled == false)
 
@@ -134,7 +134,7 @@ struct SidebarCommandsTests {
     @Test
     func buttonsInTheViewMenuKeepTheirState() throws {
         let menus = commandMenus(ViewButtonsApp())
-        let viewMenu = try #require(mainMenu(menus).items[1].submenu)
+        let viewMenu = try #require(mainMenu(menus).items[3].submenu)
         viewMenu.update()
         #expect(viewMenu.items.map(\.title) == ["Toggle Sidebar", "On", "Off"])
         #expect(viewMenu.items.dropFirst().map(\.isEnabled) == [true, false])
@@ -144,14 +144,14 @@ struct SidebarCommandsTests {
     @Test
     func twoScenesWithSidebarCommandsGiveOneItem() throws {
         let menus = commandMenus(TwoScenesApp())
-        let viewMenu = try #require(mainMenu(menus).items[1].submenu)
+        let viewMenu = try #require(mainMenu(menus).items[3].submenu)
         #expect(viewMenu.items.map(\.title) == ["Toggle Sidebar"])
         withExtendedLifetime(menus) {}
     }
 
     @Test
     func commandsRemovedRemovesTheViewMenu() {
-        #expect(commandMenus(RemovedApp()).menus.map(\.item.title) == ["Fonts"])
+        #expect(commandMenus(RemovedApp()).menus.map(\.item.title) == ["Fonts", "File", "Edit", "Window"])
     }
 }
 #endif

@@ -266,11 +266,9 @@ package struct _ShapeStyle_RenderedShape {
                     seed: contentSeed
                 ))
             }
-        case .text:
-            item.value = .content(DisplayList.Content(
-                .color(.clear),
-                seed: contentSeed
-            ))
+        case let .text(text):
+            // renderKeyedText(_:style:name:layers:) has put the color into the text.
+            item = textItem(text)
         case let .image(graphicsImage):
             var image = graphicsImage
             image.maskColor = color
@@ -300,9 +298,53 @@ package struct _ShapeStyle_RenderedShape {
         guard !paint.isClear else { return }
         // Darling: always a shape, never the rect fast path of render(color:), which fills with one colour.
         guard case let .path(path, fillStyle) = shape else {
-            _openSwiftUIUnimplementedFailure()
+            renderMasked(paint: paint)
+            return
         }
         item.value = .content(DisplayList.Content(.shape(path, paint, fillStyle), seed: contentSeed))
+    }
+
+    /// Paints where the text or the image is opaque. As for a path, the paint is laid out in the frame of the shape,
+    /// so a gradient runs from one edge of the view to the other.
+    private mutating func renderMasked(paint: AnyResolvedPaint) {
+        let bounds = CGRect(origin: .zero, size: item.size)
+        let mask: DisplayList.Item
+        switch shape {
+        case let .text(text):
+            mask = textItem(text)
+        case let .image(graphicsImage):
+            var image = graphicsImage
+            image.maskColor = .white
+            mask = .init(
+                .content(DisplayList.Content(.image(image), seed: contentSeed)),
+                frame: bounds,
+                identity: .none,
+                version: item.version
+            )
+        case let .alphaMask(maskItem):
+            mask = maskItem
+        case .path, .empty:
+            return
+        }
+        // Glyphs reach beyond the frame, and their smoothed edges by a point more. The paint goes on there.
+        let filled = bounds.union(mask.frame).insetBy(dx: -1, dy: -1)
+        let fill = DisplayList.Item(
+            .content(DisplayList.Content(.shape(Path(filled), paint, FillStyle()), seed: contentSeed)),
+            frame: bounds,
+            identity: .none,
+            version: item.version
+        )
+        item.value = .effect(.mask(DisplayList(mask)), DisplayList(fill))
+    }
+
+    /// The text in the coordinates of the shape's frame.
+    private func textItem(_ text: StyledTextContentView) -> DisplayList.Item {
+        .init(
+            .content(DisplayList.Content(.text(text, frame.size), seed: contentSeed)),
+            frame: text.text.frame(in: frame.size, renderer: text.renderer),
+            identity: .none,
+            version: item.version
+        )
     }
 
     private mutating func renderVectorGlyph(
@@ -348,7 +390,38 @@ package struct _ShapeStyle_RenderedShape {
         name: ShapeStyle.Name,
         layers: inout ShapeStyle.RenderedLayers
     ) {
-        _openSwiftUIUnimplementedFailure()
+        let container = item
+        let resolved = text.text
+        layers.beginLayer(
+            id: .styled(name, 0),
+            style: style,
+            shape: &self
+        )
+        let items = resolved.runPaints.map { paint in
+            let runStyle: ShapeStyle.Pack.Style? = switch paint {
+            case .ownColor: nil
+            case .foreground: style
+            case let .style(index): resolved.styles[index]
+            }
+            var color = Color.Resolved.white
+            if case let .color(fill) = runStyle?.fill {
+                color = fill
+            }
+            var run = text
+            run.text = resolved.showing(paint, in: color)
+            shape = .text(run)
+            item.frame = CGRect(origin: .zero, size: container.size)
+            item.identity = .none
+            if let runStyle {
+                render(style: runStyle)
+            } else {
+                item = textItem(run)
+            }
+            return commitItem()
+        }
+        item = container
+        item.value = .effect(.identity, DisplayList(items))
+        layers.endLayer(shape: &self)
     }
 
     private mutating func renderUnstyledText(

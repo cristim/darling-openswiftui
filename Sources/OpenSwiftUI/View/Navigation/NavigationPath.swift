@@ -23,6 +23,22 @@ public struct NavigationPath {
     /// A Boolean value that indicates whether the path is empty.
     public var isEmpty: Bool { entries.isEmpty }
 
+    var lastElement: AnyHashable? { entries.last?.value }
+
+    mutating func appendAnyHashable(_ value: AnyHashable) {
+        func appendCodable<V: Decodable & Encodable & Hashable>(_ typed: V) {
+            append(typed)
+        }
+        func appendHashable<V: Hashable>(_ typed: V) {
+            append(typed)
+        }
+        if let codable = value.base as? any (Decodable & Encodable & Hashable) {
+            appendCodable(codable)
+        } else if let hashable = value.base as? any Hashable {
+            appendHashable(hashable)
+        }
+    }
+
     /// A value that describes the contents of this path in a serializable format, or `nil` if a value of
     /// the path is not `Codable`.
     public var codable: NavigationPath.CodableRepresentation? {

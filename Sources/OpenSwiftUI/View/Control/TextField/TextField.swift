@@ -163,6 +163,45 @@ extension TextField where Label == Text {
         )
     }
 
+    @available(macOS 12.0, iOS 15.0, tvOS 15.0, watchOS 8.0, *)
+    private init<F>(
+        optionalFormatted value: Binding<F.FormatInput?>,
+        format: F,
+        label: Label,
+        prompt: Text?
+    ) where F: ParseableFormatStyle, F.FormatOutput == String {
+        let strategy = format.parseStrategy
+        self.init(
+            text: value.projecting(OptionalFormattedText(format: format, strategy: strategy)),
+            label: label,
+            prompt: prompt,
+            parses: { $0.isEmpty || (try? strategy.parse($0)) != nil }
+        )
+    }
+
+    /// Creates a field with a localized title that shows an optional value as formatted text.
+    @available(macOS 12.0, iOS 15.0, tvOS 15.0, watchOS 8.0, *)
+    nonisolated public init<F>(
+        _ titleKey: LocalizedStringKey,
+        value: Binding<F.FormatInput?>,
+        format: F,
+        prompt: Text? = nil
+    ) where F: ParseableFormatStyle, F.FormatOutput == String {
+        self.init(optionalFormatted: value, format: format, label: Text(titleKey), prompt: prompt)
+    }
+
+    /// Creates a field with a string title that shows an optional value as formatted text.
+    @available(macOS 12.0, iOS 15.0, tvOS 15.0, watchOS 8.0, *)
+    @_disfavoredOverload
+    nonisolated public init<S: StringProtocol, F>(
+        _ title: S,
+        value: Binding<F.FormatInput?>,
+        format: F,
+        prompt: Text? = nil
+    ) where F: ParseableFormatStyle, F.FormatOutput == String {
+        self.init(optionalFormatted: value, format: format, label: Text(verbatim: String(title)), prompt: prompt)
+    }
+
     /// Creates a field with a localized title and a prompt that shows a value through a formatter.
     @available(OpenSwiftUI_v3_0, *)
     public init<V>(_ titleKey: LocalizedStringKey, value: Binding<V>, formatter: Formatter, prompt: Text?) {
@@ -231,6 +270,14 @@ extension TextField where Label == Text {
         self.init(text: text, label: Text(verbatim: String(title)), axis: axis)
     }
 
+    /// Creates a field with a string title, an optional placeholder prompt,
+    /// and a preferred axis for overflowing text.
+    @available(OpenSwiftUI_v4_0, *)
+    @_disfavoredOverload
+    public init<S: StringProtocol>(_ title: S, text: Binding<String>, prompt: Text?, axis: Axis) {
+        self.init(text: text, label: Text(verbatim: String(title)), prompt: prompt, axis: axis)
+    }
+
     /// Creates a field with a string title and editing and submission callbacks.
     @_disfavoredOverload
     public init<S: StringProtocol>(
@@ -254,6 +301,25 @@ private struct FormattedText<F: ParseableFormatStyle>: Projection where F.Format
 
     func set(base: inout F.FormatInput, newValue: String) {
         if let value = try? format.parseStrategy.parse(newValue) { base = value }
+    }
+}
+
+@available(macOS 12.0, iOS 15.0, tvOS 15.0, watchOS 8.0, *)
+private struct OptionalFormattedText<F: ParseableFormatStyle>: Projection where F.FormatOutput == String {
+    let format: F
+    let strategy: F.Strategy
+
+    func get(base: F.FormatInput?) -> String {
+        base.map { format.format($0) } ?? ""
+    }
+
+    func set(base: inout F.FormatInput?, newValue: String) {
+        // Parse first so formats that accept empty strings still work; otherwise empty clears to nil.
+        if let value = try? strategy.parse(newValue) {
+            base = value
+        } else if newValue.isEmpty {
+            base = nil
+        }
     }
 }
 
@@ -460,20 +526,6 @@ private struct AppKitTextField: NSViewRepresentable {
             if field.stringValue != baseline { field.stringValue = baseline }
         }
 
-        // Darling declares these notifications on NSObject, macOS in NSTextFieldDelegate.
-        #if OPENSWIFTUI_DARLING
-        @objc override func controlTextDidBeginEditing(_ notification: Notification) {
-            didBeginEditing()
-        }
-
-        @objc override func controlTextDidChange(_ notification: Notification) {
-            didChange(notification)
-        }
-
-        @objc override func controlTextDidEndEditing(_ notification: Notification) {
-            didEndEditing(notification)
-        }
-        #else
         @objc func controlTextDidBeginEditing(_ notification: Notification) {
             didBeginEditing()
         }
@@ -485,7 +537,6 @@ private struct AppKitTextField: NSViewRepresentable {
         @objc func controlTextDidEndEditing(_ notification: Notification) {
             didEndEditing(notification)
         }
-        #endif
 
         private func didBeginEditing() {
             guard !isEditing else { return }

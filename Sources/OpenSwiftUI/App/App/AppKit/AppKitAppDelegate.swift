@@ -85,15 +85,15 @@ class AppDelegate: NSResponder, NSApplicationDelegate {
         appDelegate?.applicationShouldTerminateAfterLastWindowClosed?(sender) ?? primarySceneIsWindow
     }
 
-    /// Installs the main menu once there is something for it, and brings its
-    /// command menus up to date.
+    /// Installs the main menu, and brings its menus up to date.
     private func updateMainMenu() {
         commandMenus.update()
-        let settings = graph.rootSceneList?.settingsItem
-        if mainMenu == nil, settings != nil || commandMenus.hasCommands {
+        if mainMenu == nil {
             let application = NSApplication.shared
             guard application.mainMenu == nil else {
-                Log.runtimeIssues("The app has its own main menu, so its commands and Settings scene aren't in it")
+                if graph.rootSceneList?.settingsItem != nil || commandMenus.hasCommands {
+                    Log.runtimeIssues("The app has its own main menu, so its commands and Settings scene aren't in it")
+                }
                 return
             }
             let menu = NSMenu()

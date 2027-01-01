@@ -77,13 +77,26 @@ private struct AnchorPreference<AnchorValue, Key>: Rule, AsyncAttribute where Ke
     }
 }
 
-// MARK: - AnchorTransformModifier
+// MARK: - _AnchorTransformModifier
 
-private struct AnchorTransformModifier<AnchorValue, Key>: ViewModifier, MultiViewModifier, PrimitiveViewModifier where Key: PreferenceKey {
-    var anchor: Anchor<AnchorValue>.Source
-    var transform: (inout Key.Value, Anchor<AnchorValue>) -> Void
+/// A modifier that edits a preference with an anchor in the coordinate space of
+/// the content.
+@available(OpenSwiftUI_v1_0, *)
+@frozen
+public struct _AnchorTransformModifier<AnchorValue, Key>: ViewModifier, MultiViewModifier, PrimitiveViewModifier where Key: PreferenceKey {
+    public typealias Body = Never
 
-    nonisolated static func _makeView(
+    public var anchor: Anchor<AnchorValue>.Source
+
+    public var transform: (inout Key.Value, Anchor<AnchorValue>) -> Void
+
+    @inlinable
+    public init(anchor: Anchor<AnchorValue>.Source, transform: @escaping (inout Key.Value, Anchor<AnchorValue>) -> Void) {
+        self.anchor = anchor
+        self.transform = transform
+    }
+
+    nonisolated public static func _makeView(
         modifier: _GraphValue<Self>,
         inputs: _ViewInputs,
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
@@ -103,10 +116,13 @@ private struct AnchorTransformModifier<AnchorValue, Key>: ViewModifier, MultiVie
     }
 }
 
+@available(*, unavailable)
+extension _AnchorTransformModifier: Sendable {}
+
 // MARK: - AnchorTransform
 
 private struct AnchorTransform<AnchorValue, Key>: Rule, AsyncAttribute where Key: PreferenceKey {
-    @Attribute var modifier: AnchorTransformModifier<AnchorValue, Key>
+    @Attribute var modifier: _AnchorTransformModifier<AnchorValue, Key>
     @Attribute var position: ViewOrigin
     @Attribute var size: CGSize
     @Attribute var transform: ViewTransform
@@ -155,11 +171,12 @@ extension View {
     ///   - transform: Edits the value, given the anchor.
     ///
     /// See https://developer.apple.com/documentation/swiftui/view/transformanchorpreference(key:value:transform:)
+    @inlinable
     nonisolated public func transformAnchorPreference<A, K>(
         key _: K.Type = K.self,
         value: Anchor<A>.Source,
         transform: @escaping (inout K.Value, Anchor<A>) -> Void
     ) -> some View where K: PreferenceKey {
-        modifier(AnchorTransformModifier<A, K>(anchor: value, transform: transform))
+        modifier(_AnchorTransformModifier<A, K>(anchor: value, transform: transform))
     }
 }

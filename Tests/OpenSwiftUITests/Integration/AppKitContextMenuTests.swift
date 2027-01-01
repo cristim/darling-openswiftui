@@ -26,7 +26,7 @@ private func withHost<Content: View>(
     let frame = CGRect(origin: .zero, size: size)
     let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
-    let host = NSHostingView(rootView: content.frame(width: size.width, height: size.height))
+    let host = NSHostingView(rootView: content.listStyle(.plain).frame(width: size.width, height: size.height))
     host.frame = frame
     window.contentView = host
     defer { window.close() }
@@ -80,7 +80,7 @@ private func title(_ ids: Set<Int>) -> String {
 
 @MainActor
 private func rows() -> some View {
-    ForEach(0 ..< 3, id: \.self) { _ in Color.clear.frame(height: 30) }
+    ForEach(0 ..< 3, id: \.self) { _ in Color.clear.frame(height: 22) }
 }
 
 @MainActor
@@ -142,7 +142,7 @@ struct AppKitContextMenuTests {
         guard #available(macOS 13.0, *) else { return }
         let list = List(selection: Binding<Set<Int>>.constant([])) {
             ForEach(0 ..< 2, id: \.self) { _ in
-                ScrollView { Color.clear.frame(height: 40) }.frame(height: 30)
+                ScrollView { Color.clear.frame(height: 40) }.frame(height: 22)
             }
         }
         .contextMenu(forSelectionType: Int.self) { ids in Button(title(ids)) {} }
@@ -161,7 +161,7 @@ struct AppKitContextMenuTests {
             let id: Int
         }
         let table = Table([Item(id: 11), Item(id: 12)], selection: Binding<Set<Int>>.constant([])) {
-            TableColumn("ID") { (item: Item) in Color.clear.frame(height: 30) }
+            TableColumn("ID") { (item: Item) in Color.clear.frame(height: 22) }
         }
         .contextMenu(forSelectionType: Int.self) { ids in Button(title(ids)) {} }
         try withHost(table) { _, host in
@@ -211,7 +211,7 @@ struct AppKitContextMenuTests {
             var runs: [Set<Int>] = []
             let binding = Binding(get: { selected }, set: { selected = $0 })
             let table = Table([Item(id: 11), Item(id: 12)], selection: binding) {
-                TableColumn("ID") { (item: Item) in Color.clear.frame(height: 30) }
+                TableColumn("ID") { (item: Item) in Color.clear.frame(height: 22) }
             }
             .contextMenu(forSelectionType: Int.self) { _ in EmptyView() } primaryAction: { runs.append($0) }
             try withHost(table) { _, host in

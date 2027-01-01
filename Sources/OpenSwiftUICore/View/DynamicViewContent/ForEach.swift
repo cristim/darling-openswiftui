@@ -169,7 +169,9 @@ extension ForEach: View, PrimitiveView where Content: View {
         view: _GraphValue<Self>,
         inputs: _ViewInputs
     ) -> _ViewOutputs? {
-        // TODO: Subview stuff
+        if let provider = Data.self as? any _ForEachCollectionProvider.Type {
+            return provider.makeForEachView(view: view, inputs: inputs)
+        }
         return nil
     }
 
@@ -217,7 +219,9 @@ extension ForEach: View, PrimitiveView where Content: View {
         view: _GraphValue<Self>,
         inputs: _ViewListInputs
     ) -> _ViewListOutputs? {
-        // TODO: Subview stuff
+        if let provider = Data.self as? any _ForEachCollectionProvider.Type {
+            return provider.makeForEachViewList(view: view, inputs: inputs)
+        }
         return nil
     }
 }

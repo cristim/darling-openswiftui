@@ -95,8 +95,10 @@ package struct ViewSize: Equatable {
         _proposal = value
     }
 
+    // Compares nil dimensions of the proposal as equal. The NaN values that represent them are not
+    // equal to themselves, so the layout caches never found such a size again.
     package static func == (lhs: ViewSize, rhs: ViewSize) -> Bool {
-        lhs.value == rhs.value && lhs._proposal == rhs._proposal
+        lhs.value == rhs.value && lhs.proposal == rhs.proposal
     }
 
     /// A view size with zero dimensions.

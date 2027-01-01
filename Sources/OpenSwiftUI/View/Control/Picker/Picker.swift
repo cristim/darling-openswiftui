@@ -2,12 +2,41 @@
 
 public import OpenSwiftUICore
 
+@available(OpenSwiftUI_v1_0, *)
+private protocol AnyViewBox {
+    @MainActor func erased() -> AnyView
+}
+
+@available(OpenSwiftUI_v1_0, *)
+private struct ViewBox<V: View>: AnyViewBox {
+    let view: V
+
+    @MainActor
+    func erased() -> AnyView {
+        AnyView(view)
+    }
+}
+
 /// A control that selects one value from a collection of tagged options.
 @available(OpenSwiftUI_v1_0, *)
 public struct Picker<Label: View, SelectionValue: Hashable, Content: View> {
     private let selection: Binding<SelectionValue>
     private let content: Content
     private let label: Label
+    private let currentValueLabelBox: (any AnyViewBox)?
+
+    var hasCurrentValueLabel: Bool {
+        currentValueLabelBox != nil
+    }
+
+    var resolvedLabel: Label {
+        label
+    }
+
+    @MainActor
+    func makeCurrentValueLabel() -> AnyView? {
+        currentValueLabelBox?.erased()
+    }
 
     nonisolated public init(
         selection: Binding<SelectionValue>,
@@ -17,6 +46,7 @@ public struct Picker<Label: View, SelectionValue: Hashable, Content: View> {
         self.selection = selection
         self.content = content()
         self.label = label()
+        self.currentValueLabelBox = nil
     }
 
     /// Creates a picker from a custom label value and its options.
@@ -32,6 +62,19 @@ public struct Picker<Label: View, SelectionValue: Hashable, Content: View> {
 
 @available(OpenSwiftUI_v6_0, *)
 extension Picker {
+    /// Creates a picker with a custom label and a custom current-value label.
+    nonisolated public init<CurrentValueLabel: View>(
+        selection: Binding<SelectionValue>,
+        @ViewBuilder content: () -> Content,
+        @ViewBuilder label: () -> Label,
+        @ViewBuilder currentValueLabel: () -> CurrentValueLabel
+    ) {
+        self.selection = selection
+        self.content = content()
+        self.label = label()
+        self.currentValueLabelBox = ViewBox(view: currentValueLabel())
+    }
+
     nonisolated public init<C: PickerContent, F: View>(
         selection: Binding<SelectionValue>,
         @PickerBuilder<SelectionValue> content: () -> C,
@@ -41,13 +84,16 @@ extension Picker {
         self.selection = selection
         self.content = PickerBuilder.ContentWithFooter(content: content(), footer: footer())
         self.label = label()
+        self.currentValueLabelBox = nil
     }
 }
 
 @available(OpenSwiftUI_v1_0, *)
 extension Picker: View {
     public var body: some View {
-        _VariadicView.Tree(PickerOptions(selection: selection, label: label)) {
+        _VariadicView.Tree(
+            PickerOptions(selection: selection, label: label, currentValueLabelBox: currentValueLabelBox)
+        ) {
             content
         }
         #if os(macOS)
@@ -76,13 +122,43 @@ extension Picker where Label == Text {
     }
 }
 
+@available(OpenSwiftUI_v6_0, *)
+extension Picker where Label == Text {
+    /// Creates a picker with a localized title and a custom current-value label.
+    nonisolated public init<CurrentValueLabel: View>(
+        _ titleKey: LocalizedStringKey,
+        selection: Binding<SelectionValue>,
+        @ViewBuilder content: () -> Content,
+        @ViewBuilder currentValueLabel: () -> CurrentValueLabel
+    ) {
+        self.init(selection: selection, content: content, label: { Text(titleKey) }, currentValueLabel: currentValueLabel)
+    }
+
+    /// Creates a picker with a string title and a custom current-value label.
+    @_disfavoredOverload
+    nonisolated public init<S: StringProtocol, CurrentValueLabel: View>(
+        _ title: S,
+        selection: Binding<SelectionValue>,
+        @ViewBuilder content: () -> Content,
+        @ViewBuilder currentValueLabel: () -> CurrentValueLabel
+    ) {
+        self.init(selection: selection, content: content, label: { Text(title) }, currentValueLabel: currentValueLabel)
+    }
+}
+
 @available(OpenSwiftUI_v1_0, *)
 private struct PickerOptions<Label: View, Selection: Hashable>: _VariadicView.UnaryViewRoot {
     var selection: Binding<Selection>
     var label: Label
+    var currentValueLabelBox: (any AnyViewBox)?
 
     func body(children: _VariadicView.Children) -> some View {
-        ResolvedPicker(selection: selection, label: label, children: children)
+        ResolvedPicker(
+            selection: selection,
+            label: label,
+            currentValueLabelBox: currentValueLabelBox,
+            children: children
+        )
     }
 }
 
@@ -91,11 +167,18 @@ private struct ResolvedPicker<Label: View, Selection: Hashable> {
     @Environment(\.pickerStyle) private var style
     var selection: Binding<Selection>
     var label: Label
+    var currentValueLabelBox: (any AnyViewBox)?
     var children: _VariadicView.Children
 
-    nonisolated init(selection: Binding<Selection>, label: Label, children: _VariadicView.Children) {
+    nonisolated init(
+        selection: Binding<Selection>,
+        label: Label,
+        currentValueLabelBox: (any AnyViewBox)?,
+        children: _VariadicView.Children
+    ) {
         self.selection = selection
         self.label = label
+        self.currentValueLabelBox = currentValueLabelBox
         self.children = children
     }
 }
@@ -103,7 +186,12 @@ private struct ResolvedPicker<Label: View, Selection: Hashable> {
 @available(OpenSwiftUI_v1_0, *)
 extension ResolvedPicker: View {
     var body: some View {
-        style.makePicker(selection: selection, label: AnyView(label), children: children)
+        style.makePicker(
+            selection: selection,
+            label: AnyView(label),
+            currentValueLabel: currentValueLabelBox?.erased(),
+            children: children
+        )
     }
 }
 

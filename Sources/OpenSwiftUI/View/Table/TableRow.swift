@@ -88,9 +88,30 @@ private struct HoverTableRows<Content: TableRowContent>: TableRowContent {
 /// One row of a table, with what its modifiers added to it.
 @available(OpenSwiftUI_v3_0, *)
 public nonisolated struct _TableRowDescription<Value: Identifiable>: Identifiable {
-    let value: Value
+    /// Nil for a header row, which only shows `header`.
+    let value: Value?
+    var header: AnyView? = nil
     var onHover: ((Bool) -> Void)? = nil
-    public var id: Value.ID { value.id }
+    var isExpanded: Binding<Bool>? = nil
+    /// The rows under a disclosure row, built only while it is expanded.
+    var children: (@MainActor () -> [_TableRowDescription<Value>])? = nil
+    var depth = 0
+    /// Tells apart header rows, which have no value; the table numbers them.
+    var headerIndex = 0
+    public var id: AnyHashable { value.map { AnyHashable($0.id) } ?? AnyHashable(TableHeaderRowID(index: headerIndex)) }
+
+    init(value: Value) {
+        self.value = value
+    }
+
+    init(header: AnyView) {
+        value = nil
+        self.header = header
+    }
+}
+
+private struct TableHeaderRowID: Hashable {
+    let index: Int
 }
 
 /// An ordered tuple of rows produced by TableRowBuilder.
@@ -102,7 +123,7 @@ public nonisolated struct TupleTableRowContent<Value: Identifiable, T> {
     public var value: T
 
     @inlinable
-    internal init(_ value: T, valueType: Value.Type) {
+    internal init(_ value: T, ofType: Value.Type) {
         self.value = value
     }
 }
@@ -133,6 +154,23 @@ extension TupleTableRowContent: TableRowContent {
 @available(OpenSwiftUI_v3_0, *)
 @resultBuilder
 public struct TableRowBuilder<Value: Identifiable> {
+    @_alwaysEmitIntoClient
+    public static func buildEither<T: TableRowContent, F: TableRowContent>(first: T) -> _ConditionalContent<T, F>
+    where T.TableRowValue == Value, F.TableRowValue == Value {
+        .init(storage: .trueContent(first))
+    }
+
+    @_alwaysEmitIntoClient
+    public static func buildEither<T: TableRowContent, F: TableRowContent>(second: F) -> _ConditionalContent<T, F>
+    where T.TableRowValue == Value, F.TableRowValue == Value {
+        .init(storage: .falseContent(second))
+    }
+
+    @_alwaysEmitIntoClient
+    public static func buildIf<C: TableRowContent>(_ content: C?) -> C? where C.TableRowValue == Value {
+        content
+    }
+
     public static func buildBlock<C: TableRowContent>(_ content: C) -> C where C.TableRowValue == Value {
         content
     }
@@ -141,14 +179,14 @@ public struct TableRowBuilder<Value: Identifiable> {
         _ c0: C0, _ c1: C1
     ) -> TupleTableRowContent<Value, (C0, C1)>
     where C0.TableRowValue == Value, C1.TableRowValue == Value {
-        TupleTableRowContent((c0, c1), valueType: Value.self)
+        TupleTableRowContent((c0, c1), ofType: Value.self)
     }
 
     public static func buildBlock<C0: TableRowContent, C1: TableRowContent, C2: TableRowContent>(
         _ c0: C0, _ c1: C1, _ c2: C2
     ) -> TupleTableRowContent<Value, (C0, C1, C2)>
     where C0.TableRowValue == Value, C1.TableRowValue == Value, C2.TableRowValue == Value {
-        TupleTableRowContent((c0, c1, c2), valueType: Value.self)
+        TupleTableRowContent((c0, c1, c2), ofType: Value.self)
     }
 }
 #endif

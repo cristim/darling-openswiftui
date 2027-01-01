@@ -80,7 +80,7 @@ public struct DefaultLabelStyle: LabelStyle {
     public func makeBody(configuration: Configuration) -> some View {
         // Decided inside the stack: the options of a picker get their context only where they are placed.
         HStack {
-            configuration.icon
+            configuration.icon.modifier(ListSymbolColorModifier())
             StaticIf(in: .toolbar) {
                 EmptyView()
             } else: {

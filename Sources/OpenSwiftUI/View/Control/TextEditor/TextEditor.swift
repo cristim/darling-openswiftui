@@ -155,17 +155,9 @@ private struct AppKitTextEditor: NSViewRepresentable {
             self.text = text
         }
 
-        // The Darling SDK imports AppKit's informal delegate categories as
-        // methods on NSObject, so this change notification is an override there.
-        #if OPENSWIFTUI_DARLING
-        override func textDidChange(_ notification: Notification) {
-            didChange(notification)
-        }
-        #else
         @objc func textDidChange(_ notification: Notification) {
             didChange(notification)
         }
-        #endif
 
         private func didChange(_ notification: Notification) {
             guard let textView = notification.object as? NSTextView else { return }
@@ -174,7 +166,5 @@ private struct AppKitTextEditor: NSViewRepresentable {
     }
 }
 
-#if !OPENSWIFTUI_DARLING
 extension AppKitTextEditor.Coordinator: NSTextViewDelegate {}
-#endif
 #endif

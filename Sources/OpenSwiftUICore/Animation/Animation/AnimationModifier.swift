@@ -328,7 +328,9 @@ private struct ChildTransaction: Rule, AsyncAttribute {
             return transaction
         }
         transaction.animation = animation
-        Swift.assert(transactionSeed == oldTransactionSeed)
+        // This read also makes the rule depend on the seed, so that the animation ends with the transaction. It must not
+        // be in an assert(), which an optimized build leaves out.
+        Swift.precondition(transactionSeed == oldTransactionSeed)
         return transaction
     }
 }

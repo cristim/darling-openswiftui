@@ -40,6 +40,8 @@ struct ListKeyboard<Value: Hashable>: ViewModifier {
     let rows: [(value: Value, content: _VariadicView.Children.Element)]
     let selection: ListSelection<Value>
     let anchor: Binding<Value?>
+    /// Whether the keys go to the list: it has the focus, in the key window.
+    let isFocused: Binding<Bool>
     let state: ListKeyboardState<Value>
     let primaryAction: ((Set<Value>) -> Void)?
 
@@ -48,6 +50,7 @@ struct ListKeyboard<Value: Hashable>: ViewModifier {
             if selection.isSelectable {
                 ListKeyResponder(
                     didMake: { state.responder = $0 },
+                    focus: { isFocused.wrappedValue = $0 },
                     delete: isEnabled ? { delete(from: selection) } : nil,
                     move: isEnabled ? { move(selection, by: $0, extending: $1) } : nil,
                     activate: isEnabled ? { activate(selection) } : nil,
@@ -113,6 +116,7 @@ struct ListKeyboard<Value: Hashable>: ViewModifier {
 
 private struct ListKeyResponder: NSViewRepresentable {
     var didMake: (NSView) -> Void
+    var focus: (Bool) -> Void
     var delete: (() -> Bool)?
     var move: ((Int, Bool) -> Bool)?
     var activate: (() -> Bool)?
@@ -122,10 +126,12 @@ private struct ListKeyResponder: NSViewRepresentable {
 
     func updateNSView(_ view: ListKeyView, context: Context) {
         didMake(view)
+        view.focus = focus
         view.configure(delete: delete, move: move, activate: activate, exit: exit)
     }
 
     static func dismantleNSView(_ view: ListKeyView, coordinator: ()) {
+        view.loseFocus()
         view.configure(delete: nil, move: nil, activate: nil, exit: nil)
     }
 }
@@ -135,6 +141,50 @@ final class ListKeyView: NSView {
     private var move: ((Int, Bool) -> Bool)?
     private var activate: (() -> Bool)?
     private var exit: (() -> Void)?
+    var focus: ((Bool) -> Void)?
+    private var isFocused = false
+
+    deinit { NotificationCenter.default.removeObserver(self) }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        let center = NotificationCenter.default
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
+            center.removeObserver(self, name: name, object: nil)
+            if let window {
+                center.addObserver(self, selector: #selector(focusMayChange), name: name, object: window)
+            }
+        }
+        focusMayChange()
+    }
+
+    /// The list may go on with another view, which starts without the focus.
+    func loseFocus() {
+        let focus = focus
+        self.focus = nil
+        if isFocused { onNextMainRunLoop { focus?(false) } }
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        focusMayChange()
+        return super.becomeFirstResponder()
+    }
+
+    override func resignFirstResponder() -> Bool {
+        focusMayChange()
+        return super.resignFirstResponder()
+    }
+
+    // Later: the window has its new first responder only after these calls, and views may be updating now.
+    @objc private func focusMayChange() {
+        onNextMainRunLoop { [weak self] in
+            guard let self else { return }
+            let focused = window.map { $0.isKeyWindow && $0.firstResponder === self } ?? false
+            guard focused != isFocused else { return }
+            isFocused = focused
+            focus?(focused)
+        }
+    }
 
     // The Darling SDK imports this Objective-C selector as a method.
     #if OPENSWIFTUI_DARLING

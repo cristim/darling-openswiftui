@@ -64,7 +64,9 @@ extension Gradient {
             shape.stylePack[name, levels.lowerBound] = _ShapeStyle_Pack.Style(.paint(_AnyResolvedPaint(GradientPaint(resolved))))
         case let .fallbackColor(level):
             shape.result = .color(shape.applyingOpacity(at: level, to: stops.first?.color ?? .clear))
-        case .primaryStyle, .prepareText, .copyStyle, .modifyBackground, .multiLevel:
+        case .prepareText:
+            shape.result = .preparedText(.foregroundKeyColor)
+        case .primaryStyle, .copyStyle, .modifyBackground, .multiLevel:
             break
         }
     }

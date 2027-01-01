@@ -116,5 +116,38 @@ struct DatePickerTests {
         #expect(picker.dateValue == initial)
         withExtendedLifetime(host) {}
     }
+
+    @Test
+    func datePickerStylesMapToAppKitStyles() throws {
+        let model = Model()
+        let (hField, pField) = try show(DatePicker("Start", selection: model.binding).datePickerStyle(.field))
+        #expect(pField.datePickerStyle == .textField)
+        let (hGraph, pGraph) = try show(DatePicker("Start", selection: model.binding).datePickerStyle(.graphical))
+        #expect(pGraph.datePickerStyle == .clockAndCalendar)
+        let (hAuto, pAuto) = try show(DatePicker("Start", selection: model.binding).datePickerStyle(.automatic))
+        #expect(pAuto.datePickerStyle == .textFieldAndStepper)
+        withExtendedLifetime((hField, hGraph, hAuto)) {}
+    }
+
+    @Test
+    func closedRangeAndCustomLabelClampDisplayAndActions() throws {
+        let model = Model()
+        let low = Date(timeIntervalSinceReferenceDate: 150_000)
+        let high = Date(timeIntervalSinceReferenceDate: 250_000)
+        // Initial model.date (100_000) is below low, so display clamps to low.
+        let (host, picker) = try show(
+            DatePicker(selection: model.binding, in: low ... high) { Text("When") }
+        )
+        #expect(picker.minDate == low)
+        #expect(picker.maxDate == high)
+        #expect(picker.dateValue == low)
+
+        // Action above upper bound clamps to high.
+        picker.dateValue = Date(timeIntervalSinceReferenceDate: 400_000)
+        #expect(picker.sendAction(picker.action, to: picker.target))
+        #expect(model.date == high)
+        #expect(picker.dateValue == high)
+        withExtendedLifetime(host) {}
+    }
 }
 #endif

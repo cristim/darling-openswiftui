@@ -358,7 +358,11 @@ where Content: PlatformViewRepresentable {
     #elseif os(macOS)
     func updateHostedViewBounds() {
         let platformView = Content.platformView(for: representedViewProvider)
-        platformView.frame = platformView.frame(forAlignmentRect: bounds)
+        let frame = platformView.frame(forAlignmentRect: bounds)
+        // A view may invalidate its intrinsic size whenever its frame is set. For a frame that it already has, that would
+        // measure and lay out without end.
+        guard platformView.frame != frame else { return }
+        platformView.frame = frame
     }
 
     override func layout() {
@@ -408,6 +412,31 @@ where Content: PlatformViewRepresentable {
     #if os(macOS)
     override var computedSafeAreaInsets: PlatformEdgeInsets {
         safeAreaHelper.resolvedSafeAreaInsets(delegate: self)
+    }
+    #endif
+
+    #if os(macOS)
+    // What the hosted view invalidates while it is measured is part of the answer already, and measuring it again for
+    // that would never end.
+    override func _intrinsicContentSizeInvalidated(forChildView view: Any) {
+        super._intrinsicContentSizeInvalidated(forChildView: view)
+        invalidateLayoutTraits()
+    }
+
+    // The view of a view controller comes in only when this view gets a superview, and by then it may have been measured
+    // without it.
+    override func _layoutMetricsInvalidatedForHostedView() {
+        super._layoutMetricsInvalidatedForHostedView()
+        invalidateLayoutTraits()
+    }
+
+    private func invalidateLayoutTraits() {
+        cachedLayoutTraits = nil
+        guard let layoutInvalidator, !inLayoutSizeThatFits, !invalidationPending else { return }
+        invalidationPending = true
+        layoutInvalidator.invalidate { [weak self] in
+            self?.invalidationPending = false
+        }
     }
     #endif
 

@@ -90,15 +90,44 @@ extension ModifiedContent where Modifier == AccessibilityAttachmentModifier {
 @available(OpenSwiftUI_v2_0, *)
 extension View {
     nonisolated public func accessibilityAction(
+        named name: Text,
+        _ handler: @escaping () -> Void
+    ) -> ModifiedContent<Self, AccessibilityAttachmentModifier> {
+        attaching(AccessibilityAttachment(actions: [.init(name: .text(name), handler: handler)]))
+    }
+
+    nonisolated public func accessibilityAction(
         named nameKey: LocalizedStringKey,
         _ handler: @escaping () -> Void
     ) -> ModifiedContent<Self, AccessibilityAttachmentModifier> {
         attaching(AccessibilityAttachment(actions: [.init(name: .localized(nameKey), handler: handler)]))
     }
+
+    @_disfavoredOverload
+    nonisolated public func accessibilityAction<S: StringProtocol>(
+        named name: S,
+        _ handler: @escaping () -> Void
+    ) -> ModifiedContent<Self, AccessibilityAttachmentModifier> {
+        attaching(AccessibilityAttachment(actions: [.init(name: .verbatim(String(name)), handler: handler)]))
+    }
 }
 
 @available(OpenSwiftUI_v2_0, *)
 extension ModifiedContent where Modifier == AccessibilityAttachmentModifier {
+    nonisolated public func accessibilityAction(
+        named name: Text,
+        _ handler: @escaping () -> Void
+    ) -> Self {
+        updatingAttachment { $0.addNamedAction(.text(name), handler: handler) }
+    }
+
+    nonisolated public func accessibilityAction(
+        named nameKey: LocalizedStringKey,
+        _ handler: @escaping () -> Void
+    ) -> Self {
+        updatingAttachment { $0.addNamedAction(.localized(nameKey), handler: handler) }
+    }
+
     @_disfavoredOverload
     nonisolated public func accessibilityAction<S: StringProtocol>(
         named name: S,

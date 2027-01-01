@@ -41,10 +41,16 @@ public struct MenuStyleConfiguration {
     let label = Label()
     let content: Content
     let primaryAction: (() -> Void)?
+    let onPresentationChanged: ((Bool) -> Void)?
 
-    init(content: AnyView, primaryAction: (() -> Void)?) {
+    init(
+        content: AnyView,
+        primaryAction: (() -> Void)?,
+        onPresentationChanged: ((Bool) -> Void)? = nil
+    ) {
         self.content = Content(content: content)
         self.primaryAction = primaryAction
+        self.onPresentationChanged = onPresentationChanged
     }
 }
 

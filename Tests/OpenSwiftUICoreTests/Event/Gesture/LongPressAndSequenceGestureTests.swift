@@ -5,6 +5,24 @@ import OpenAttributeGraphShims
 @_spi(ForOpenSwiftUIOnly) @testable import OpenSwiftUICore
 import Testing
 
+@available(OpenSwiftUI_v3_0, *)
+private func makeOnLongPressGestureViews() -> (some View, some View, some View) {
+    let v1 = Text("Tap").onLongPressGesture {}
+    let v2 = Text("Tap").onLongPressGesture(
+        minimumDuration: 0.75,
+        maximumDistance: 15,
+        pressing: { _ in },
+        perform: {}
+    )
+    let v3 = Text("Tap").onLongPressGesture(
+        minimumDuration: 0.25,
+        maximumDistance: 8,
+        perform: {},
+        onPressingChanged: { _ in }
+    )
+    return (v1, v2, v3)
+}
+
 @MainActor
 @Suite(.disabled(if: attributeGraphVendor == .oag))
 struct LongPressAndSequenceGestureTests {
@@ -66,6 +84,121 @@ struct LongPressAndSequenceGestureTests {
             fixture.send(.began, button: .secondary, time: 10)
             #expect(!fixture.phase.isActive && !fixture.phase.isEnded)
         }
+    }
+
+    @Test
+    func longPressCallbacksDeliverBalancedPressingAndActionOrder() {
+        var events: [String] = []
+        let callbacks = LongPressCallbacks(
+            pressing: { events.append("pressing(\($0))") },
+            action: { events.append("perform") }
+        )
+
+        // Successful long press: pressing(true), repeated active ignored, then pressing(false) before perform.
+        var state = LongPressCallbacks.StateType()
+        #expect(callbacks.dispatch(phase: .possible(nil), state: &state) == nil)
+        callbacks.dispatch(phase: .active(true), state: &state)?()
+        #expect(callbacks.dispatch(phase: .active(true), state: &state) == nil)
+        callbacks.dispatch(phase: .ended(true), state: &state)?()
+        #expect(events == ["pressing(true)", "pressing(false)", "perform"])
+
+        // Failed press after active: pressing(true) then pressing(false), no perform.
+        events.removeAll()
+        state = .init()
+        callbacks.dispatch(phase: .active(true), state: &state)?()
+        callbacks.dispatch(phase: .failed, state: &state)?()
+        #expect(events == ["pressing(true)", "pressing(false)"])
+
+        // Failed press that never became active: no spurious pressing(false).
+        events.removeAll()
+        state = .init()
+        #expect(callbacks.dispatch(phase: .failed, state: &state) == nil)
+        #expect(callbacks.cancel(state: state) == nil)
+        #expect(events.isEmpty)
+
+        // Cancel while pressing: delivers pressing(false), no perform.
+        callbacks.dispatch(phase: .active(true), state: &state)?()
+        callbacks.cancel(state: state)?()
+        #expect(events == ["pressing(true)", "pressing(false)"])
+
+        // Zero-duration direct end without active: delivers perform without unbalanced pressing(false).
+        events.removeAll()
+        state = .init()
+        callbacks.dispatch(phase: .ended(true), state: &state)?()
+        #expect(events == ["perform"])
+
+        // Reuse across multiple cycles without resetting state.
+        events.removeAll()
+        callbacks.dispatch(phase: .active(true), state: &state)?()
+        callbacks.dispatch(phase: .ended(true), state: &state)?()
+        #expect(callbacks.dispatch(phase: .possible(nil), state: &state) == nil)
+        callbacks.dispatch(phase: .active(true), state: &state)?()
+        callbacks.dispatch(phase: .failed, state: &state)?()
+        #expect(events == ["pressing(true)", "pressing(false)", "perform", "pressing(true)", "pressing(false)"])
+    }
+
+    @Test
+    func longPressCallbacksIntegrateWithViewGraphFixture() {
+        var events: [String] = []
+        let gesture = LongPressGesture(minimumDuration: 0.5).callbacks(
+            LongPressCallbacks(
+                pressing: { events.append("pressing(\($0))") },
+                action: { events.append("perform") }
+            )
+        )
+        withFixture(gesture) { fixture in
+            // Full press succeeds: pressing(true), pressing(false), perform.
+            fixture.send(.began, id: 0, time: 10)
+            _ = fixture.phase
+            #expect(events == ["pressing(true)"])
+            fixture.time.value = Time(seconds: 10.5)
+            _ = fixture.phase
+            #expect(events == ["pressing(true)", "pressing(false)", "perform"])
+
+            // Early release fails after reset: pressing(true), pressing(false), no perform.
+            events.removeAll()
+            fixture.resetSeed.value = 1
+            fixture.send(.began, id: 1, time: 11)
+            _ = fixture.phase
+            fixture.send(.ended, id: 1, time: 11.2)
+            _ = fixture.phase
+            #expect(events == ["pressing(true)", "pressing(false)"])
+
+            // Mid-press reset cancels active gesture: pressing(true), pressing(false), no perform.
+            events.removeAll()
+            fixture.resetSeed.value = 2
+            fixture.send(.began, id: 2, time: 12)
+            _ = fixture.phase
+            fixture.events.value = [:]
+            fixture.resetSeed.value = 3
+            #expect(fixture.phase == .possible(nil))
+            #expect(events == ["pressing(true)", "pressing(false)"])
+        }
+    }
+
+    @Test
+    @available(OpenSwiftUI_v3_0, *)
+    func onLongPressGestureModifiersConfigureGestureFromNonisolatedContext() throws {
+        let (v1, v2, v3) = makeOnLongPressGestureViews()
+
+        typealias LongPressMod = AddGestureModifier<
+            ModifierGesture<CallbacksGesture<LongPressCallbacks>, LongPressGesture>
+        >
+        let m1 = try #require(v1 as? ModifiedContent<Text, LongPressMod>)
+        #expect(m1.modifier.gesture.content.minimumDuration == 0.5)
+        #expect(m1.modifier.gesture.content.maximumDistance == 10)
+        #expect(m1.modifier.gesture.modifier.callbacks.pressing == nil)
+        #expect(m1.modifier.gestureMask == .all)
+
+        let m2 = try #require(v2 as? ModifiedContent<Text, LongPressMod>)
+        #expect(m2.modifier.gesture.content.minimumDuration == 0.75)
+        #expect(m2.modifier.gesture.content.maximumDistance == 15)
+        #expect(m2.modifier.gesture.modifier.callbacks.pressing != nil)
+
+        let m3 = try #require(v3 as? ModifiedContent<Text, LongPressMod>)
+        #expect(m3.modifier.gesture.content.minimumDuration == 0.25)
+        #expect(m3.modifier.gesture.content.maximumDistance == 8)
+        #expect(m3.modifier.gesture.modifier.callbacks.pressing != nil)
     }
 
     @Test

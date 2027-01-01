@@ -181,7 +181,7 @@ extension Text {
 @available(OpenSwiftUI_v1_0, *)
 @frozen
 public struct LocalizedStringKey: Equatable, ExpressibleByStringInterpolation {
-    var key: String
+    package var key: String
     var hasFormatting: Bool = false
     private var arguments: [LocalizedStringKey.FormatArgument]
 

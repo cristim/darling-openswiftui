@@ -557,13 +557,16 @@ struct ViewLeafView<Content>: PrimitiveView, UnaryView where Content: PlatformVi
     ) -> CGSize {
         var size: CGSize = .zero
         Update.syncMain {
+            let wasMeasuring = platformView.inLayoutSizeThatFits
+            platformView.inLayoutSizeThatFits = true
+            defer { platformView.inLayoutSizeThatFits = wasMeasuring }
             let context = PlatformViewRepresentableContext<Content>(
                 coordinator: coordinator,
                 preferenceBridge: nil,
                 transaction: .init(),
                 environmentStorage: .lazy(environment, context)
             )
-            let result: CGSize
+            var result: CGSize
             if let fittingSize = content.sizeThatFits(
                 .init(proposedSize),
                 provider: representedViewProvider,
@@ -579,6 +582,11 @@ struct ViewLeafView<Content>: PrimitiveView, UnaryView where Content: PlatformVi
                         .fixingUnspecifiedDimensions(at: traits.idealSize)
                         .clamped(to: traits)
                 }
+                content.overrideSizeThatFits(
+                    &result,
+                    in: proposedSize,
+                    platformView: representedViewProvider
+                )
             }
             size = result
         }

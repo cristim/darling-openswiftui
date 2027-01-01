@@ -145,6 +145,15 @@ extension NSAttributedString {
             result.size.round(.up, toMultipleOf: pixelLength)
             result.size.width -= bodyHeadOutdent
             result.update(layoutMargins: layoutMargins, pixelLength: pixelLength)
+            #if OPENSWIFTUI_DARLING
+            if let lineHeightMetrics = string.lineHeightMetrics {
+                let firstBaseline = layoutMargins.top + lineHeightMetrics.firstBaseline * result.scale
+                let offset = firstBaseline + lineHeightMetrics.firstRaise * result.scale - result.firstBaseline
+                result.firstBaseline = firstBaseline
+                result.lastBaseline += offset - lineHeightMetrics.lastRaise * result.scale
+                result.baselineAdjustment += offset
+            }
+            #endif
             entries.append((requestedSize, result))
             return result
         }
@@ -332,6 +341,13 @@ extension ResolvedStyledText {
                 maximumLineHeight: layoutProperties.maximumLineHeight,
                 minimumLineHeight: layoutProperties.minimumLineHeight
             )
+            #if OPENSWIFTUI_DARLING
+            if let lineHeightMetrics = storage?.lineHeightMetrics {
+                // A line that is lower than its font shows the whole font.
+                margins.top += max(0, fontMetrics.ascender - lineHeightMetrics.firstBaseline)
+                margins.bottom += lineHeightMetrics.overflow
+            }
+            #endif
             margins = margins.adding(stylePadding)
             margins.round(.up, toMultipleOf: layoutProperties.pixelLength)
             return margins

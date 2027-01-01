@@ -9,7 +9,7 @@ private struct MinimumListHeaderHeightKey: EnvironmentKey {
 }
 
 private struct MinimumListRowHeightKey: EnvironmentKey {
-    static let defaultValue: CGFloat = 17
+    static let defaultValue: CGFloat = 24
 }
 
 extension EnvironmentValues {
@@ -19,7 +19,7 @@ extension EnvironmentValues {
         set { self[MinimumListRowHeightKey.self] = newValue }
     }
 
-    /// The minimum height of a section header in a sidebar list.
+    /// The minimum height of the section headers and footers in a list.
     @available(OpenSwiftUI_v1_0, *)
     public var defaultMinListHeaderHeight: CGFloat? {
         get { self[MinimumListHeaderHeightKey.self] }

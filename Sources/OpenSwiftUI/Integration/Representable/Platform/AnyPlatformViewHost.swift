@@ -53,4 +53,12 @@ class EmptyPreferenceImporter {
 struct PlatformViewLayoutInvalidator {
     weak var graphHost: GraphHost?
     var layoutComputer: WeakAttribute<LayoutComputer>
+
+    /// Has the view measured again in the next update, and calls `completion` when that begins.
+    func invalidate(completion: @escaping () -> Void) {
+        graphHost?.asyncTransaction {
+            completion()
+            layoutComputer.attribute?.invalidateValue()
+        }
+    }
 }

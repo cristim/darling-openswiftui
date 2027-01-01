@@ -19,6 +19,7 @@ public struct Menu<Label, Content>: View where Label: View, Content: View {
     private let label: Label
     private let content: Content
     private let primaryAction: (() -> Void)?
+    private let onPresentationChanged: ((Bool) -> Void)?
     @Environment(\.collectsMenuItems) private var collectsMenuItems
     @Environment(\.menuStyles) private var styles
 
@@ -27,6 +28,20 @@ public struct Menu<Label, Content>: View where Label: View, Content: View {
         self.content = content()
         self.label = label()
         self.primaryAction = nil
+        self.onPresentationChanged = nil
+    }
+
+    /// Creates a menu with a custom label and a presentation-change callback.
+    @available(OpenSwiftUI_v3_0, *)
+    nonisolated public init(
+        onPresentationChanged: @escaping (Bool) -> Void,
+        @ViewBuilder content: () -> Content,
+        @ViewBuilder label: () -> Label
+    ) {
+        self.content = content()
+        self.label = label()
+        self.primaryAction = nil
+        self.onPresentationChanged = onPresentationChanged
     }
 
     /// Creates a menu with a custom label. A click on the label runs `primaryAction`; a click on the indicator or a
@@ -40,6 +55,7 @@ public struct Menu<Label, Content>: View where Label: View, Content: View {
         self.content = content()
         self.label = label()
         self.primaryAction = primaryAction
+        self.onPresentationChanged = nil
     }
 
     public var body: some View {
@@ -48,14 +64,23 @@ public struct Menu<Label, Content>: View where Label: View, Content: View {
         } else if let style = styles.last {
             styled(style)
         } else {
-            MenuControl(label: label, content: AnyView(content), primaryAction: primaryAction)
+            MenuControl(
+                label: label,
+                content: AnyView(content),
+                primaryAction: primaryAction,
+                onPresentationChanged: onPresentationChanged
+            )
         }
     }
 
     private func styled<S: MenuStyle>(_ style: S) -> AnyView {
         AnyView(
             ResolvedMenuStyle(
-                configuration: MenuStyleConfiguration(content: AnyView(content), primaryAction: primaryAction)
+                configuration: MenuStyleConfiguration(
+                    content: AnyView(content),
+                    primaryAction: primaryAction,
+                    onPresentationChanged: onPresentationChanged
+                )
             )
             .modifier(MenuStyleModifier(style: style))
             .viewAlias(MenuStyleConfiguration.Label.self) { label }
@@ -171,6 +196,7 @@ extension Menu where Label == MenuStyleConfiguration.Label, Content == MenuStyle
         self.content = configuration.content
         self.label = configuration.label
         self.primaryAction = configuration.primaryAction
+        self.onPresentationChanged = configuration.onPresentationChanged
     }
 }
 
@@ -186,6 +212,7 @@ struct MenuControl<Label: View>: View {
     var label: Label
     var content: AnyView
     var primaryAction: (() -> Void)?
+    var onPresentationChanged: ((Bool) -> Void)? = nil
     @Environment(\.showsMenuIndicator) private var showsIndicator
     @Environment(\.buttonStyles) private var buttonStyles
     @Environment(\.isEnabled) private var isEnabled
@@ -202,7 +229,12 @@ struct MenuControl<Label: View>: View {
         // A button style dims a disabled button itself.
         .opacity(isEnabled || !buttonStyles.isEmpty ? 1 : 0.5)
         .overlay {
-            MenuAnchor(content: content, primaryAction: primaryAction, showsIndicator: showsIndicator)
+            MenuAnchor(
+                content: content,
+                primaryAction: primaryAction,
+                onPresentationChanged: onPresentationChanged,
+                showsIndicator: showsIndicator
+            )
         }
     }
 }
@@ -213,7 +245,8 @@ extension MenuControl where Label == MenuStyleConfiguration.Label {
         self.init(
             label: configuration.label,
             content: configuration.content.content,
-            primaryAction: configuration.primaryAction
+            primaryAction: configuration.primaryAction,
+            onPresentationChanged: configuration.onPresentationChanged
         )
     }
 }
@@ -225,6 +258,7 @@ extension MenuControl where Label == MenuStyleConfiguration.Label {
 private struct MenuAnchor: NSViewRepresentable {
     var content: AnyView
     var primaryAction: (() -> Void)?
+    var onPresentationChanged: ((Bool) -> Void)?
     var showsIndicator: Bool
 
     func makeNSView(context: Context) -> MenuAnchorView {
@@ -234,6 +268,7 @@ private struct MenuAnchor: NSViewRepresentable {
     func updateNSView(_ view: MenuAnchorView, context: Context) {
         view.content = content
         view.primaryAction = primaryAction
+        view.onPresentationChanged = onPresentationChanged
         view.showsIndicator = showsIndicator
         view.environment = context.environment
     }
@@ -266,8 +301,13 @@ extension NSWindow {
 final class MenuAnchorView: NSView {
     var content = AnyView(EmptyView())
     var primaryAction: (() -> Void)?
+    var onPresentationChanged: ((Bool) -> Void)?
     var showsIndicator = true
     var environment = EnvironmentValues()
+    var popUpMenu: @MainActor (NSMenu, NSView) -> Bool = { menu, view in
+        let positioned = unsafeBitCast(menu, to: PositionedMenu.self)
+        return positioned.popUp(item: nil, at: .zero, in: view)
+    }
 
     // The host hears of every change of the environment, updateNSView only of
     // changes to the keys it has read.
@@ -307,8 +347,10 @@ final class MenuAnchorView: NSView {
                 return
             }
         }
-        let menu = unsafeBitCast(entriesMenu.menu, to: PositionedMenu.self)
-        _ = menu.popUp(item: nil, at: .zero, in: self)
+        let onPresentationChanged = self.onPresentationChanged
+        onPresentationChanged?(true)
+        defer { onPresentationChanged?(false) }
+        _ = popUpMenu(entriesMenu.menu, self)
     }
 
     /// Whether a point is at the end of the label, where the indicator is.

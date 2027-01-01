@@ -73,6 +73,40 @@ extension AppStorage {
         } encode: { $0 }
     }
 
+    /// Creates a property that reads and writes a data user default.
+    ///
+    /// The value is `wrappedValue` when the store has no data object for `key`.
+    public init(wrappedValue: Data, _ key: String, store: UserDefaults? = nil) where Value == Data {
+        location = UserDefaultLocation(key: key, explicitStore: store) { defaults, key in
+            defaults.data(forKey: key) ?? wrappedValue
+        } encode: { $0 }
+    }
+
+    /// Creates a property that reads and writes a URL user default.
+    ///
+    /// The value is `wrappedValue` when the store has no URL value for `key`.
+    public init(wrappedValue: URL, _ key: String, store: UserDefaults? = nil) where Value == URL {
+        location = UserDefaultLocation(
+            key: key,
+            explicitStore: store,
+            read: { defaults, key in
+                defaults.url(forKey: key) ?? wrappedValue
+            },
+            write: { defaults, key, value in
+                defaults.set(value, forKey: key)
+            }
+        )
+    }
+
+    /// Creates a property that reads and writes a user default through an integer raw value.
+    ///
+    /// The value is `wrappedValue` when the store has no value readable as a valid raw value for `key`.
+    public init(wrappedValue: Value, _ key: String, store: UserDefaults? = nil) where Value: RawRepresentable, Value.RawValue == Int {
+        location = UserDefaultLocation(key: key, explicitStore: store) { defaults, key in
+            (defaults.object(forKey: key) as? Int).flatMap(Value.init(rawValue:)) ?? wrappedValue
+        } encode: { $0.rawValue }
+    }
+
     /// Creates a property that reads and writes a user default through a string raw value.
     ///
     /// The value is `wrappedValue` when the store has no value readable as a valid raw value for `key`.
@@ -83,11 +117,42 @@ extension AppStorage {
     }
 }
 
+@available(OpenSwiftUI_v3_0, *)
+extension AppStorage {
+    /// Creates a property that reads and writes an optional user default through an integer raw value.
+    public init<R>(_ key: String, store: UserDefaults? = nil) where Value == R?, R: RawRepresentable, R.RawValue == Int {
+        location = UserDefaultLocation(key: key, explicitStore: store) { defaults, key in
+            (defaults.object(forKey: key) as? Int).flatMap(R.init(rawValue:))
+        } encode: { $0?.rawValue }
+    }
+
+    /// Creates a property that reads and writes an optional user default through a string raw value.
+    public init<R>(_ key: String, store: UserDefaults? = nil) where Value == R?, R: RawRepresentable, R.RawValue == String {
+        location = UserDefaultLocation(key: key, explicitStore: store) { defaults, key in
+            defaults.string(forKey: key).flatMap(R.init(rawValue:))
+        } encode: { $0?.rawValue }
+    }
+}
+
 @available(OpenSwiftUI_v2_0, *)
 extension AppStorage where Value: ExpressibleByNilLiteral {
+    /// Stores a `Bool?` under `key`; the key is absent while the value is `nil`.
+    public init(_ key: String, store: UserDefaults? = nil) where Value == Bool? {
+        location = UserDefaultLocation(key: key, explicitStore: store) { defaults, key in
+            defaults.object(forKey: key) as? Bool
+        } encode: { $0 }
+    }
+
     public init(_ key: String, store: UserDefaults? = nil) where Value == Int? {
         location = UserDefaultLocation(key: key, explicitStore: store) { defaults, key in
             defaults.object(forKey: key) == nil ? nil : defaults.integer(forKey: key)
+        } encode: { $0 }
+    }
+
+    /// Stores a `Double?` under `key`; the key is absent while the value is `nil`.
+    public init(_ key: String, store: UserDefaults? = nil) where Value == Double? {
+        location = UserDefaultLocation(key: key, explicitStore: store) { defaults, key in
+            defaults.object(forKey: key) as? Double
         } encode: { $0 }
     }
 
@@ -102,6 +167,31 @@ extension AppStorage where Value: ExpressibleByNilLiteral {
             defaults.string(forKey: key)
         } encode: { $0 }
     }
+
+    /// Stores a `Data?` under `key`; the key is absent while the value is `nil`.
+    public init(_ key: String, store: UserDefaults? = nil) where Value == Data? {
+        location = UserDefaultLocation(key: key, explicitStore: store) { defaults, key in
+            defaults.data(forKey: key)
+        } encode: { $0 }
+    }
+
+    /// Stores a `URL?` under `key`; the key is absent while the value is `nil`.
+    public init(_ key: String, store: UserDefaults? = nil) where Value == URL? {
+        location = UserDefaultLocation(
+            key: key,
+            explicitStore: store,
+            read: { defaults, key in
+                defaults.url(forKey: key)
+            },
+            write: { defaults, key, value in
+                if let value {
+                    defaults.set(value, forKey: key)
+                } else {
+                    defaults.removeObject(forKey: key)
+                }
+            }
+        )
+    }
 }
 
 @usableFromInline
@@ -110,20 +200,42 @@ final class UserDefaultLocation<Value>: @unchecked Sendable {
     private let explicitStore: UserDefaults?
     private let inheritedStore: UserDefaults?
     private let read: @Sendable (UserDefaults, String) -> Value
-    private let encode: @Sendable (Value) -> Any?
+    private let write: @Sendable (UserDefaults, String, Value) -> Void
 
-    init(
+    convenience init(
         key: String,
         explicitStore: UserDefaults?,
         inheritedStore: UserDefaults? = nil,
         read: @escaping @Sendable (UserDefaults, String) -> Value,
         encode: @escaping @Sendable (Value) -> Any?
     ) {
+        self.init(
+            key: key,
+            explicitStore: explicitStore,
+            inheritedStore: inheritedStore,
+            read: read,
+            write: { defaults, key, value in
+                if let object = encode(value) {
+                    defaults.set(object, forKey: key)
+                } else {
+                    defaults.removeObject(forKey: key)
+                }
+            }
+        )
+    }
+
+    init(
+        key: String,
+        explicitStore: UserDefaults?,
+        inheritedStore: UserDefaults? = nil,
+        read: @escaping @Sendable (UserDefaults, String) -> Value,
+        write: @escaping @Sendable (UserDefaults, String, Value) -> Void
+    ) {
         self.key = key
         self.explicitStore = explicitStore
         self.inheritedStore = inheritedStore
         self.read = read
-        self.encode = encode
+        self.write = write
     }
 
     private var store: UserDefaults { explicitStore ?? inheritedStore ?? .standard }
@@ -137,7 +249,7 @@ final class UserDefaultLocation<Value>: @unchecked Sendable {
             explicitStore: nil,
             inheritedStore: inheritedStore,
             read: read,
-            encode: encode
+            write: write
         )
     }
 
@@ -146,12 +258,7 @@ final class UserDefaultLocation<Value>: @unchecked Sendable {
     }
 
     func set(_ value: Value) {
-        let store = store
-        if let object = encode(value) {
-            store.set(object, forKey: key)
-        } else {
-            store.removeObject(forKey: key)
-        }
+        write(store, key, value)
     }
 }
 

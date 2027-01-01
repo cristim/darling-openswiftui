@@ -54,3 +54,83 @@ public struct LongPressGesture: PrimitiveGesture, PubliclyPrimitiveGesture, Gest
 
 @available(*, unavailable)
 extension LongPressGesture: Sendable {}
+
+// MARK: - View + onLongPressGesture
+
+internal struct LongPressCallbacks: GestureCallbacks {
+    typealias Value = Bool
+
+    struct StateType: GestureStateProtocol {
+        var isPressing = false
+    }
+
+    var pressing: ((Bool) -> Void)?
+    var action: () -> Void
+
+    func dispatch(phase: GesturePhase<Bool>, state: inout StateType) -> (() -> Void)? {
+        switch phase {
+        case .possible:
+            return nil
+        case .active:
+            guard !state.isPressing else { return nil }
+            state.isPressing = true
+            guard let pressing else { return nil }
+            return { pressing(true) }
+        case .ended:
+            let wasPressing = state.isPressing
+            state.isPressing = false
+            return {
+                if wasPressing {
+                    pressing?(false)
+                }
+                action()
+            }
+        case .failed:
+            guard state.isPressing else { return nil }
+            state.isPressing = false
+            guard let pressing else { return nil }
+            return { pressing(false) }
+        }
+    }
+
+    func cancel(state: StateType) -> (() -> Void)? {
+        guard state.isPressing, let pressing else { return nil }
+        return { pressing(false) }
+    }
+}
+
+@available(OpenSwiftUI_v1_0, *)
+extension View {
+    /// Adds an action to perform when this view recognizes a long press gesture.
+    @_disfavoredOverload
+    nonisolated public func onLongPressGesture(
+        minimumDuration: Double = 0.5,
+        maximumDistance: CGFloat = 10,
+        pressing: ((Bool) -> Void)? = nil,
+        perform action: @escaping () -> Void
+    ) -> some View {
+        gesture(
+            LongPressGesture(
+                minimumDuration: minimumDuration,
+                maximumDistance: maximumDistance
+            ).callbacks(LongPressCallbacks(pressing: pressing, action: action)),
+            including: .all
+        )
+    }
+
+    /// Adds an action to perform when this view recognizes a long press gesture.
+    @available(OpenSwiftUI_v3_0, *)
+    nonisolated public func onLongPressGesture(
+        minimumDuration: Double = 0.5,
+        maximumDistance: CGFloat = 10,
+        perform action: @escaping () -> Void,
+        onPressingChanged: ((Bool) -> Void)? = nil
+    ) -> some View {
+        onLongPressGesture(
+            minimumDuration: minimumDuration,
+            maximumDistance: maximumDistance,
+            pressing: onPressingChanged,
+            perform: action
+        )
+    }
+}

@@ -18,8 +18,9 @@ extension View {
     }
 }
 
-/// The least time a phase is shown, so that phases without an animation do not spin the main thread.
-private let minimumPhaseDuration = 0.1
+// macOS 26.7.3 has no noticeable minimum: animations of 0.001 s gave phases of about 3.4 ms. The floor keeps phases
+// without an animation from spinning the main thread.
+private let minimumPhaseDuration = 0.003
 
 @available(OpenSwiftUI_v5_0, *)
 private struct PhaseAnimatorModifier<Phase: Equatable, Base: View, Result: View>: ViewModifier {

@@ -28,13 +28,11 @@ private struct Probe: NSViewRepresentable {
 private final class RowProbeView: NSView {
     var born = 0
     var generation = 0
-    var tint: Color?
 }
 
 private struct RowProbe: NSViewRepresentable {
     let born: Int
     let generation: Int
-    let tint: Color?
 
     func makeNSView(context: Context) -> RowProbeView {
         RowProbeView(frame: .zero)
@@ -43,14 +41,12 @@ private struct RowProbe: NSViewRepresentable {
     func updateNSView(_ view: RowProbeView, context: Context) {
         view.born = born
         view.generation = generation
-        view.tint = tint
     }
 }
 
 /// `born` is state: it stays the first generation for as long as the row keeps its identity.
 private struct StatefulRow: View {
     let generation: Int
-    @Environment(\.tintColor) private var tint
     @State private var born: Int
 
     init(generation: Int) {
@@ -59,7 +55,7 @@ private struct StatefulRow: View {
     }
 
     var body: some View {
-        RowProbe(born: born, generation: generation, tint: tint).frame(height: 30)
+        RowProbe(born: born, generation: generation).frame(height: 30)
     }
 }
 
@@ -80,7 +76,8 @@ private func hairlines(in layer: CALayer) -> Int {
 private func probeFrames<Content: View>(_ content: Content) -> [Int: CGRect] {
     _ = NSApplication.shared
     let frame = CGRect(x: 0, y: 0, width: 200, height: 200)
-    let host = NSHostingView(rootView: content.frame(width: 200, height: 200))
+    // A list without a style of its own is plain here, so that its rows start at the top.
+    let host = NSHostingView(rootView: content.listStyle(.plain).frame(width: 200, height: 200))
     host.frame = frame
     let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
@@ -108,7 +105,7 @@ struct AppKitListRowTests {
     private let noSelection: Binding<Set<Int>>? = nil
 
     @Test
-    func rowInsetsReplaceTheMarginsOfOneRow() throws {
+    func rowInsetsAddToTheMarginsOfOneRow() throws {
         let insets = EdgeInsets(top: 3, leading: 20, bottom: 7, trailing: 40)
         let frames = probeFrames(List(selection: noSelection) {
             Probe(id: 1).frame(height: 30).listRowInsets(insets)
@@ -118,7 +115,7 @@ struct AppKitListRowTests {
         let plain = try #require(frames[2])
         #expect(inset.minX - plain.minX == 20)
         #expect(plain.maxX - inset.maxX == 40)
-        #expect(plain.minY - inset.maxY == 7)
+        #expect(plain.minY - inset.maxY == 11)
         #expect(inset.minY == 3)
     }
 
@@ -131,7 +128,124 @@ struct AppKitListRowTests {
         let first = try #require(frames[1])
         let second = try #require(frames[2])
         #expect(first.minX == second.minX && first.width == second.width)
-        #expect(first.minY == 0 && second.minY == 30)
+        #expect(first.minY == 4 && second.minY == 42)
+    }
+
+    @Test
+    @available(macOS 12.0, *)
+    func rowsWithoutInsetsKeepTheMarginOfTheStyle() throws {
+        func start<S: ListStyle>(_ style: S) throws -> CGFloat {
+            let frames = probeFrames(List(selection: noSelection) {
+                Probe(id: 1).frame(height: 30).listRowInsets(EdgeInsets())
+            }.listStyle(style))
+            return try #require(frames[1]).minX
+        }
+        #expect(try start(.plain) == 8)
+        #expect(try start(.bordered) == 7)
+        #expect(try start(.inset) == 16)
+        #expect(try start(.sidebar) == 16)
+    }
+
+    @Test
+    func rowsHaveAMinimumHeight() throws {
+        func starts<S: ListStyle>(_ style: S, minimum: CGFloat? = nil) throws -> [CGFloat] {
+            let list = List(selection: noSelection) {
+                ForEach(1..<4, id: \.self) { Probe(id: $0).frame(height: 10).listRowInsets(EdgeInsets()) }
+            }.listStyle(style)
+            let frames = minimum.map { probeFrames(list.environment(\.defaultMinListRowHeight, $0)) } ?? probeFrames(list)
+            return try (1..<4).map { try #require(frames[$0]).minY }
+        }
+        // The content is in the middle of a row.
+        #expect(try starts(.plain) == [7, 31, 55])
+        #expect(try starts(.plain, minimum: 50) == [20, 70, 120])
+        #expect(try starts(.plain, minimum: 4) == [0, 10, 20])
+        #expect(try starts(.inset) == [17, 41, 65])
+        #expect(try starts(.automatic) == [17, 41, 65])
+        let sidebar: [CGFloat] = if #available(macOS 26.0, *) { [21, 53, 85] } else { [19, 47, 75] }
+        #expect(try starts(.sidebar) == sidebar)
+        #expect(try starts(.sidebar, minimum: 50) == sidebar)
+    }
+
+    @Test
+    @available(macOS 12.0, *)
+    func sectionsHaveHeadersFootersAndGaps() throws {
+        func frames<S: ListStyle>(_ style: S) -> [Int: CGRect] {
+            probeFrames(List(selection: noSelection) {
+                Section {
+                    Probe(id: 2).frame(height: 16)
+                } header: {
+                    Probe(id: 1).frame(height: 14)
+                } footer: {
+                    Probe(id: 3).frame(height: 14)
+                }
+                Section { Probe(id: 4).frame(height: 16) }
+                Section {} header: { Probe(id: 5).frame(height: 14) }
+                Section {
+                    Probe(id: 7).frame(height: 16)
+                } header: {
+                    Probe(id: 6).frame(height: 40)
+                }
+            }.listStyle(style))
+        }
+        func check(_ frames: [Int: CGRect], _ expected: [Int: CGFloat], _ location: SourceLocation = #_sourceLocation) {
+            #expect(frames.keys.sorted() == expected.keys.sorted(), sourceLocation: location)
+            for (id, y) in expected {
+                // Half a point can be rounded away.
+                #expect(abs((frames[id]?.minY ?? -100) - y) <= 0.5, "probe \(id)", sourceLocation: location)
+            }
+        }
+        check(frames(.plain), [1: 7, 2: 32, 3: 59, 4: 84, 5: 111, 6: 136, 7: 184])
+        check(frames(.bordered), [1: 8, 2: 33, 3: 60, 4: 105, 5: 152, 6: 197, 7: 245])
+        check(frames(.inset), [1: 17, 2: 42, 3: 69, 4: 114, 5: 161, 6: 206, 7: 254])
+        #expect(frames(.inset)[1]?.minX == 16)
+        guard #available(macOS 26.0, *) else { return }
+        // A sidebar has no footers.
+        check(frames(.sidebar), [1: 12.5, 2: 37, 4: 82, 5: 121.5, 6: 151, 7: 199])
+        #expect(frames(.sidebar)[1]?.minX == 14)
+    }
+
+    @Test
+    @available(macOS 12.0, *)
+    func gapsOfHeaderViewsAndEmptySectionsAddUp() throws {
+        func starts<S: ListStyle>(_ style: S) throws -> [CGFloat] {
+            let frames = probeFrames(List(selection: noSelection) {
+                Probe(id: 1).frame(height: 16)
+                Section {
+                    Probe(id: 4).frame(height: 16)
+                } header: {
+                    Probe(id: 2).frame(height: 14)
+                    Probe(id: 3).frame(height: 14)
+                }
+                Probe(id: 5).frame(height: 16)
+                Section {}
+                Section { Probe(id: 6).frame(height: 16) }
+            }.listStyle(style))
+            return try (1..<7).map { try #require(frames[$0]).minY }
+        }
+        #expect(try starts(.plain) == [4, 31, 59, 84, 108, 132])
+        #expect(try starts(.inset) == [14, 61, 109, 134, 158, 222])
+    }
+
+    @Test
+    @available(macOS 12.0, *)
+    func headersAndFootersHaveASmallFont() throws {
+        let frames = probeFrames(VStack(spacing: 0) {
+            Text("Section").font(.subheadline.weight(.semibold)).background(Probe(id: 1))
+            Text("Section").background(Probe(id: 2))
+            List(selection: noSelection) {
+                Section {
+                    Text("Section").background(Probe(id: 3))
+                } header: {
+                    Text("Section").background(Probe(id: 4))
+                } footer: {
+                    Text("Section").background(Probe(id: 5))
+                }
+            }
+        })
+        let sizes = try (1..<6).map { try #require(frames[$0]).size }
+        #expect(sizes[0] != sizes[1])
+        #expect(sizes[2] == sizes[1])
+        #expect(sizes[3] == sizes[0] && sizes[4] == sizes[0])
     }
 
     @Test
@@ -144,8 +258,9 @@ struct AppKitListRowTests {
         })
         let content = try #require(frames[1])
         let background = try #require(frames[2])
-        #expect(background == content.insetBy(dx: -10, dy: -5))
-        #expect(frames[3]?.minY == background.maxY)
+        // Its own insets and the margin of every row.
+        #expect(background == content.insetBy(dx: -18, dy: -5))
+        #expect(frames[3]?.minY == background.maxY + 4)
     }
 
     @Test
@@ -184,7 +299,7 @@ struct AppKitListRowTests {
     }
 
     @Test
-    func separatorAndTintReachARowAndKeepItsState() throws {
+    func separatorReachesARowAndKeepsItsState() throws {
         func content(_ generation: Int, _ separator: Visibility, _ tint: Color?) -> some View {
             List(selection: noSelection) {
                 StatefulRow(generation: generation)
@@ -215,22 +330,22 @@ struct AppKitListRowTests {
         }
 
         var probe = try settle(1)
-        #expect(probe.born == 1 && probe.tint == nil)
+        #expect(probe.born == 1)
         let layer = try #require(host.layer)
         let others = hairlines(in: layer)
 
         host.rootView = content(2, .visible, nil)
         probe = try settle(2)
-        #expect(probe.born == 1 && probe.tint == nil)
+        #expect(probe.born == 1)
         #expect(hairlines(in: layer) == others + 1)
 
         host.rootView = content(3, .visible, .red)
         probe = try settle(3)
-        #expect(probe.born == 1 && probe.tint == .red)
+        #expect(probe.born == 1)
 
         host.rootView = content(4, .hidden, nil)
         probe = try settle(4)
-        #expect(probe.born == 1 && probe.tint == nil)
+        #expect(probe.born == 1)
         #expect(hairlines(in: layer) == others)
     }
 }

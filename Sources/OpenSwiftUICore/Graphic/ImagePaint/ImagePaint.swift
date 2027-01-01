@@ -42,11 +42,15 @@ public struct ImagePaint: PrimitiveShapeStyle {
     }
 
     public func _apply(to shape: inout _ShapeStyle_Shape) {
-        guard case let .resolveStyle(name, levels) = shape.operation, !levels.isEmpty else {
-            return
+        switch shape.operation {
+        case let .resolveStyle(name, levels) where !levels.isEmpty:
+            let paint = resolvedPaint(in: shape.environment)
+            shape.stylePack[name, levels.lowerBound] = _ShapeStyle_Pack.Style(.paint(_AnyResolvedPaint(paint)))
+        case .prepareText:
+            shape.result = .preparedText(.foregroundKeyColor)
+        default:
+            break
         }
-        let paint = resolvedPaint(in: shape.environment)
-        shape.stylePack[name, levels.lowerBound] = _ShapeStyle_Pack.Style(.paint(_AnyResolvedPaint(paint)))
     }
 
     package func resolvedPaint(in environment: EnvironmentValues) -> ImageResolvedPaint {

@@ -23,9 +23,11 @@ final class AppWindowsController {
     // Set by AppDelegate: OpenWindowAction has no state of its own.
     static weak var shared: AppWindowsController?
 
-    private struct Entry {
+    struct Entry {
         let key: Int
         let sceneID: SceneID
+        // The type of the values the windows of the scene present, nil if they present none.
+        let presentedType: Any.Type?
         let windowController: NSWindowController
         let presentedValue: PresentedWindowValue
         // The window's environment holds these weakly.
@@ -66,6 +68,15 @@ final class AppWindowsController {
         }
     }
 
+    /// Opens another window of a window group.
+    static func openNew(_ id: SceneID) {
+        afterUpdate { controller in
+            if let item = controller.graph.rootSceneList?.items.first(where: { $0.id == id }) {
+                controller.present(item)
+            }
+        }
+    }
+
     static func openSettings() {
         afterUpdate { controller in
             guard let item = controller.graph.rootSceneList?.settingsItem else {
@@ -74,6 +85,20 @@ final class AppWindowsController {
             }
             controller.presentOnce(item)
         }
+    }
+
+    /// Closes the scene windows that match.
+    static func dismiss(where matches: @escaping (Entry) -> Bool) {
+        // After the windows asked for before are open.
+        afterUpdate { controller in
+            for window in controller.windows(where: matches) {
+                window.close()
+            }
+        }
+    }
+
+    func windows(where matches: (Entry) -> Bool) -> [NSWindow] {
+        entries.filter(matches).compactMap(\.windowController.window)
     }
 
     static func open<D>(id: String, value: D) where D: Decodable & Encodable & Hashable {
@@ -100,7 +125,7 @@ final class AppWindowsController {
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
                 guard let controller = shared else {
-                    Log.runtimeIssues("openWindow needs a running OpenSwiftUI app")
+                    Log.runtimeIssues("openWindow and dismissWindow need a running OpenSwiftUI app")
                     return
                 }
                 Update.ensure {
@@ -131,8 +156,16 @@ final class AppWindowsController {
             : nil
         let sceneStorageValues = sceneStorageStore.values(forKey: sceneStorageKey)
         let sceneBridge = SceneBridge()
+        let key = nextKey
+        nextKey += 1
+        let presentedType: Any.Type? = if case let .windowGroup(configuration) = item.value {
+            configuration.presentationDataType
+        } else {
+            nil
+        }
         let rootView = item.value.view
             .environment(\.presentedWindowValue, presentedValue)
+            .environment(\.sceneWindowKey, key)
             .rootEnvironment(
                 sceneBridge: sceneBridge,
                 sceneStorageValues: sceneStorageValues,
@@ -180,8 +213,6 @@ final class AppWindowsController {
                 in: visibleFrame
             ))
         }
-        let key = nextKey
-        nextKey += 1
         let closeObserver = NotificationCenter.default.addObserver(
             forName: NSWindow.willCloseNotification,
             object: window,
@@ -194,6 +225,7 @@ final class AppWindowsController {
         entries.append(Entry(
             key: key,
             sceneID: item.id,
+            presentedType: presentedType,
             windowController: windowController,
             presentedValue: presentedValue,
             sceneStorageValues: sceneStorageValues,

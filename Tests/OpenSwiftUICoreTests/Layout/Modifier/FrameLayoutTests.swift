@@ -11,7 +11,7 @@ import Testing
 // MARK: - FixedFrameLayoutTests
 
 struct FixedFrameLayoutTests {
-    @Test
+    @Test(containsRuntimeIssue("Invalid frame dimension (negative or non-finite)."))
     func anInvalidLengthIsIgnoredOnItsOwnAxis() {
         for invalid in [-1, CGFloat.infinity, .nan] {
             let height = _FrameLayout(width: 10, height: invalid, alignment: .center)

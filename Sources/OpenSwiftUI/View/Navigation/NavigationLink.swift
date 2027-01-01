@@ -55,6 +55,11 @@ extension NavigationLink where Destination == Never {
         target = .value(value.map { AnyHashable($0) })
         self.label = label()
     }
+
+    /// Creates a navigation link that presents the view corresponding to a value, with a text label made from a string.
+    public init<S, P>(_ title: S, value: P?) where Label == Text, S: StringProtocol, P: Hashable {
+        self.init(value: value) { Text(title) }
+    }
 }
 
 @available(OpenSwiftUI_v1_0, *)
@@ -75,11 +80,6 @@ extension NavigationLink where Label == Text, Destination == Never {
     /// Creates a navigation link that presents the view corresponding to a value, with a text label made from a localized string key.
     public init<P>(_ titleKey: LocalizedStringKey, value: P?) where P: Hashable {
         self.init(value: value) { Text(titleKey) }
-    }
-
-    /// Creates a navigation link that presents the view corresponding to a value, with a text label made from a string.
-    public init<S, P>(_ title: S, value: P?) where S: StringProtocol, P: Hashable {
-        self.init(value: value) { Text(title) }
     }
 }
 

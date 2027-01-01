@@ -149,16 +149,6 @@ private struct AppKitSecureField: NSViewRepresentable {
             self.onSubmit = onSubmit
         }
 
-        // Darling declares these notifications on NSObject, macOS in NSTextFieldDelegate.
-        #if OPENSWIFTUI_DARLING
-        @objc override func controlTextDidChange(_ notification: Notification) {
-            didChange(notification)
-        }
-
-        @objc override func controlTextDidEndEditing(_ notification: Notification) {
-            didEndEditing(notification)
-        }
-        #else
         @objc func controlTextDidChange(_ notification: Notification) {
             didChange(notification)
         }
@@ -166,7 +156,6 @@ private struct AppKitSecureField: NSViewRepresentable {
         @objc func controlTextDidEndEditing(_ notification: Notification) {
             didEndEditing(notification)
         }
-        #endif
 
         private func didChange(_ notification: Notification) {
             if let field = notification.object as? NSTextField { updateText(from: field) }

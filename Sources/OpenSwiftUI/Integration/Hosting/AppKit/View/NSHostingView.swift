@@ -88,9 +88,9 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
                 element.setAccessibilityCustomActions(customActions)
             }
             #if OPENSWIFTUI_DARLING
-            element.setAccessibilityRole("AXGroup")
+            element.setAccessibilityRole(attachment.role?.rawValue ?? "AXGroup")
             #else
-            element.setAccessibilityRole(.group)
+            element.setAccessibilityRole(attachment.role ?? .group)
             #endif
             element.setAccessibilityElement(true)
             if let identifier = attachment.identifier {
@@ -555,7 +555,7 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
     open override func updateConstraints() {
         _willUpdateConstraintsForSubtree()
         updateWindowContentSizeExtremaIfNecessary()
-        // TODO: notify delegate (hostingViewDidUpdateConstraints)
+        viewController?.hostingViewDidUpdateConstraints()
         super.updateConstraints()
     }
 
@@ -870,12 +870,14 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
             needsDeferredUpdate = true
             return
         }
+        super.layout()
         // TODO
         Update.locked {
             cancelAsyncRendering()
             // render(targetTimestamp:) does not move the clock itself, and
-            // animations only progress as it does.
-            advanceTime(with: Time(seconds: CACurrentMediaTime()))
+            // animations only progress as it does. AppKit lays out again until no
+            // size changes: with a new time in each pass, an animated size never settles.
+            advanceTime(with: Time(seconds: Self._presentationTime))
         }
         // TODO
         var didRunDeferredRender = false
@@ -1142,10 +1144,17 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
             changed = true
         }
 
-        if changed {
-            let contentRect = window.contentRect(forFrameRect: window.frame)
-            var width = contentRect.width
-            var height = contentRect.height
+        let contentRect = window.contentRect(forFrameRect: window.frame)
+        // QUIRK: a window without a size, as setting the content view controller leaves it, gets the ideal size of the
+        // content; a window that has a size keeps it. Not documented. Evidence (tier 2, public reports): the hosting
+        // view sizes its window in updateConstraintsIfNeeded(), https://developer.apple.com/forums/thread/767637, to the
+        // ideal size, https://github.com/BlitterStudio/amiberry/pull/2535.
+        // Test: swiftui_gui_hosting_controller_window in darling-swift.
+        let isUnsized = contentRect.size == .zero && sizingOptions.contains(.intrinsicContentSize)
+        if changed || isUnsized {
+            let size = isUnsized ? sizeForProposal(.unspecified) : contentRect.size
+            var width = size.width
+            var height = size.height
 
             width.formMin(window.contentMaxSize.width)
             width.formMax(window.contentMinSize.width)
@@ -1197,6 +1206,13 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
     }
 
     private func startAsyncRendering() -> Bool {
+        #if OPENSWIFTUI_DARLING
+        // A frame from another thread hands its values to presentation modifiers of the layers. Darling's QuartzCore
+        // stores those but does not draw them, so the frame would not be shown: layout() draws it on the main thread.
+        // Before this path can come back, QuartzCore has to draw presentation modifiers, also those set on another
+        // thread, and to have +[CATransaction activateBackground:], which the frame is committed with.
+        return false
+        #else
         if let displayLink {
             DisplayLinkSetNextTime(displayLink, .zero)
             return true
@@ -1249,6 +1265,7 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
             DisplayLinkSetNextTime(displayLink, .zero)
         }
         return displayLink != nil
+        #endif
     }
 
     func cancelAsyncRendering() {
@@ -1513,6 +1530,18 @@ extension NSHostingView: ViewRendererHost {
             environment = EnvironmentValues()
             environment.configureForRoot()
         }
+        // A host outside a window keeps the one it inherits.
+        if let window {
+            #if OPENSWIFTUI_DARLING
+            environment.undoManager = window.undoManager()
+            #else
+            environment.undoManager = window.undoManager
+            #endif
+        }
+        // Images choose their pixels by it. A view without a window keeps the scale it was given.
+        if let window {
+            environment.displayScale = window.backingScaleFactor
+        }
         if let environmentOverride {
             environment.plist.override(with: environmentOverride.plist)
         }
@@ -1577,9 +1606,12 @@ extension NSHostingView: ViewRendererHost {
             } else if !isFrameUpdatePending {
                 // Asked for while rendering, as an animation does for its next
                 // frame: wait for that frame instead of rendering again on the
-                // very next turn of the run loop.
+                // very next turn of the run loop. Frames are at multiples of
+                // 1/60 s, so that the time a frame takes does not delay the next.
                 isFrameUpdatePending = true
-                _ = withDelay(max(adjustedDelay, 1.0 / 60.0)) { [weak self] in
+                let frame = CACurrentMediaTime() * 60.0
+                let untilNextFrame = (frame.rounded(.down) + 1.0 - frame) / 60.0
+                _ = withDelay(max(adjustedDelay, untilNextFrame)) { [weak self] in
                     guard let self else { return }
                     isFrameUpdatePending = false
                     setNeedsUpdate()

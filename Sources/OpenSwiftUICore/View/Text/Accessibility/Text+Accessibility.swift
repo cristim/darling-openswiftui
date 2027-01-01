@@ -328,9 +328,24 @@ package enum AccessibilityImageLabel: Equatable {
 extension Text {
     /// Gives the text a label that assistive technologies use instead of the text that is displayed.
     ///
+    /// - Parameter label: The text label used by assistive technologies.
+    nonisolated public func accessibilityLabel(_ label: Text) -> Text {
+        modified(with: .anyTextModifier(AccessibilityTextModifier(.init(label: label))))
+    }
+
+    /// Gives the text a label that assistive technologies use instead of the text that is displayed.
+    ///
     /// - Parameter labelKey: The key for the label, localized in the environment of the text.
     nonisolated public func accessibilityLabel(_ labelKey: LocalizedStringKey) -> Text {
-        modified(with: .anyTextModifier(AccessibilityTextModifier(.init(label: Text(labelKey)))))
+        accessibilityLabel(Text(labelKey))
+    }
+
+    /// Gives the text a label that assistive technologies use instead of the text that is displayed.
+    ///
+    /// - Parameter label: The string label used by assistive technologies.
+    @_disfavoredOverload
+    nonisolated public func accessibilityLabel<S>(_ label: S) -> Text where S: StringProtocol {
+        accessibilityLabel(Text(label))
     }
 }
 

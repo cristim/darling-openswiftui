@@ -27,6 +27,27 @@ public struct Section<Parent, Content, Footer> {
 @available(*, unavailable)
 extension Section: Sendable {}
 
+#if os(macOS)
+/// The header, the rows and the footer of a section, one after another.
+@available(OpenSwiftUI_v4_0, *)
+extension Section: TableRowContent where Parent: TableRowContent, Content: TableRowContent, Footer: TableRowContent {
+    public typealias TableRowBody = Never
+    public typealias TableRowValue = Content.TableRowValue
+
+    public func _tableRows() -> [_TableRowDescription<Content.TableRowValue>] {
+        typealias Row = _TableRowDescription<Content.TableRowValue>
+        return (header._tableRows() as? [Row] ?? []) + content._tableRows() + (footer._tableRows() as? [Row] ?? [])
+    }
+
+    @_disfavoredOverload
+    nonisolated public init<V, S: StringProtocol>(_ title: S, @TableRowBuilder<V> content: () -> Content)
+    where Parent == TableHeaderRowContent<V, Text>, Footer == EmptyTableRowContent<V>, V == Content.TableRowValue {
+        self = .create(content: content(), header: TableHeaderRowContent(content: Text(title)),
+                       footer: EmptyTableRowContent())
+    }
+}
+#endif
+
 @available(OpenSwiftUI_v1_0, *)
 extension Section: View, MultiView, PrimitiveView where Parent: View, Content: View, Footer: View {
     nonisolated public init(header: Parent, footer: Footer, @ViewBuilder content: () -> Content) {

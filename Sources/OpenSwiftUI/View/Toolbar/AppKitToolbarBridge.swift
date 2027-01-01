@@ -70,7 +70,7 @@ final class AppKitToolbarBridge: AppKitToolbarDelegateBase, @preconcurrency NSTo
         views = Dictionary(uniqueKeysWithValues: entries.map { entry in
             let view = entry.item.element.view.styleContext(.toolbar)
                 .fixedSize()
-            return (entry.identifier, AnyView(view))
+            return (entry.identifier, Self.styled(view, by: entry.item.environment))
         })
         environments = Dictionary(uniqueKeysWithValues: entries.map { ($0.identifier, $0.item.environment) })
 
@@ -118,6 +118,18 @@ final class AppKitToolbarBridge: AppKitToolbarDelegateBase, @preconcurrency NSTo
         nativeItems.removeAll()
         preferredItemSizes.removeAll()
         survivingHosts.removeAll()
+    }
+
+    private static func styled(_ view: some View, by environment: EnvironmentValues) -> AnyView {
+        guard #available(OpenSwiftUI_v6_0, *) else {
+            return AnyView(view)
+        }
+        return switch environment.toolbarLabelParts {
+        case .titleAndIcon: AnyView(view.labelStyle(TitleAndIconLabelStyle()))
+        case .iconOnly: AnyView(view.labelStyle(IconOnlyLabelStyle()))
+        case .titleOnly: AnyView(view.labelStyle(TitleOnlyLabelStyle()))
+        case .automatic, nil: AnyView(view)
+        }
     }
 
     private static let namedPrefix = "org.darlinghq.openswiftui.toolbar.id."

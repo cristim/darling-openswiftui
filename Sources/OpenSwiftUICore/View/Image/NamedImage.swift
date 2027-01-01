@@ -496,6 +496,24 @@ package enum NamedImage {
         case missingUUIDImage
     }
 
+    #if !OPENSWIFTUI_LINK_COREUI && OPENSWIFTUI_DARLING && os(macOS) && canImport(AppKit)
+    /// What the image that AppKit finds for a name in a bundle depends on: an asset catalog can have another image
+    /// for the dark appearance, and `NSImage` draws the one for the current appearance. The scale of the display
+    /// decides between an image and its "@2x" one, and how many pixels a vector image gets.
+    fileprivate struct AppKitKey: Hashable {
+        var name: String
+        var location: Image.Location
+        var appearance: NSAppearance.Name
+        var displayScale: CGFloat
+    }
+
+    fileprivate struct AppKitInfo {
+        var cgImage: CGImage
+        var scale: CGFloat
+        var isTemplate: Bool
+    }
+    #endif
+
     // MARK: - NamedImage.Cache
 
     package struct Cache {
@@ -504,6 +522,9 @@ package enum NamedImage {
             var bitmaps: [NamedImage.BitmapKey: NamedImage.BitmapInfo] = [:]
             var uuids: [UUID: NamedImage.DecodedInfo] = [:]
             var catalogs: [URL: WeakCatalog] = [:]
+            #if !OPENSWIFTUI_LINK_COREUI && OPENSWIFTUI_DARLING && os(macOS) && canImport(AppKit)
+            var appKitImages: [NamedImage.AppKitKey: NamedImage.AppKitInfo] = [:]
+            #endif
         }
 
         private struct WeakCatalog {
@@ -560,6 +581,20 @@ package enum NamedImage {
             return nil
             #endif
         }
+
+        #if !OPENSWIFTUI_LINK_COREUI && OPENSWIFTUI_DARLING && os(macOS) && canImport(AppKit)
+        // Looks up what AppKit found for key; if not found, calls load and caches the result.
+        fileprivate subscript(key: AppKitKey, load: () -> AppKitInfo?) -> AppKitInfo? {
+            if let cached = data.appKitImages[key] {
+                return cached
+            }
+            guard let info = load() else {
+                return nil
+            }
+            data.appKitImages[key] = info
+            return info
+        }
+        #endif
 
         // Resolves a CUICatalog for the given bundle.
         // First tries defaultUICatalog; falls back to Assets.car with weak caching.
@@ -1779,23 +1814,44 @@ extension Image.NamedImageProvider {
     /// as named colors are read through `NSColor(named:bundle:)`. Images of the system's symbol sets
     /// are not looked up this way.
     fileprivate func resolveWithAppKit(in context: ImageResolutionContext) -> Image.Resolved? {
-        guard case let .bundle(bundle) = location,
-              let nsImage = bundle.image(forResource: NSImage.Name(name)) else {
+        guard case let .bundle(bundle) = location else {
             return nil
         }
-        var rect = CGRect(origin: .zero, size: nsImage.size)
-        guard let cgImage = nsImage.cgImage(forProposedRect: &rect, context: nil, hints: nil) else {
+        let key = NamedImage.AppKitKey(
+            name: name,
+            location: location,
+            appearance: NSAppearance.currentDrawing().name,
+            displayScale: context.environment.displayScale
+        )
+        // Finding the image reads the catalog, and drawing a vector image parses it.
+        let info = NamedImage.sharedCache[key, {
+            guard let nsImage = bundle.image(forResource: NSImage.Name(name)) else {
+                return nil
+            }
+            var rect = CGRect(origin: .zero, size: nsImage.size)
+            // A bitmap that has fewer pixels than the display is not enlarged here.
+            let transform = NSAffineTransform()
+            transform.scale(by: min(nsImage.recommendedLayerContentsScale(key.displayScale), key.displayScale))
+            guard let cgImage = nsImage.cgImage(forProposedRect: &rect, context: nil, hints: [.ctm: transform]) else {
+                return nil
+            }
+            return NamedImage.AppKitInfo(
+                cgImage: cgImage,
+                // The scale of the representation AppKit chose: its pixels over the image's size in points.
+                scale: nsImage.size.width > 0 ? CGFloat(cgImage.width) / nsImage.size.width : 1,
+                isTemplate: nsImage.isTemplate
+            )
+        }]
+        guard let info else {
             return nil
         }
         let environment = context.environment
-        // The scale of the representation AppKit chose: its pixels over the image's size in points.
-        let scale = nsImage.size.width > 0 ? CGFloat(cgImage.width) / nsImage.size.width : 1
         var graphicsImage = GraphicsImage(
-            contents: .cgImage(cgImage),
-            scale: scale,
-            unrotatedPixelSize: cgImage.size,
+            contents: .cgImage(info.cgImage),
+            scale: info.scale,
+            unrotatedPixelSize: info.cgImage.size,
             orientation: .up,
-            isTemplate: environment.imageIsTemplate(renderingMode: nsImage.isTemplate ? .template : nil)
+            isTemplate: environment.imageIsTemplate(renderingMode: info.isTemplate ? .template : nil)
         )
         graphicsImage.allowedDynamicRange = context.effectiveAllowedDynamicRange(for: graphicsImage)
         if environment.shouldRedactContent {

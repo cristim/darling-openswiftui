@@ -1036,7 +1036,11 @@ final package class DisplayLink: NSObject {
 
     @inline(__always)
     package func enableAsyncRendering() {
+        // Darling's QuartzCore does not draw the presentation modifiers that a frame from another thread sets
+        // (see NSHostingView.startAsyncRendering).
+        #if !OPENSWIFTUI_DARLING
         nextThread = .async
+        #endif
     }
 }
 #endif

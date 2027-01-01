@@ -273,5 +273,40 @@ struct TextFieldTests {
             #expect(native.stringValue == "")
         }
     }
+
+    @Test
+    func aStringTitleTakesAPromptAndAnAxis() async throws {
+        let title = "Notes"
+        let field = TextField(title, text: .constant(""), prompt: Text("Required"), axis: .vertical)
+        try await withField(field) { _, _, native in
+            #expect(native.cell?.wraps == true)
+            #expect(native.placeholderString == "Required")
+        }
+    }
+
+    @available(macOS 12.0, *)
+    @Test
+    func optionalFormatStyleStartsEmptyParsesClearsAndRestores() async throws {
+        let store = Store(Int?.none)
+        let title = "Count"
+        let field = TextField(title, value: store.binding, format: .number.locale(Locale(identifier: "en_US")), prompt: Text("Num"))
+        try await withField(field) { window, host, native in
+            #expect(native.stringValue == "")
+            #expect(native.placeholderString == "Num")
+            try enter("42", into: native, of: window)
+            window.makeFirstResponder(nil)
+            try await settle(host)
+            #expect(store.value == 42)
+            try enter("bad", into: native, of: window)
+            window.makeFirstResponder(nil)
+            try await settle(host)
+            #expect(store.value == 42)
+            #expect(native.stringValue == "42")
+            try enter("", into: native, of: window)
+            window.makeFirstResponder(nil)
+            try await settle(host)
+            #expect(store.value == nil)
+        }
+    }
 }
 #endif

@@ -495,6 +495,26 @@ final package class AnimatorState<V> where V: VectorArithmetic {
         forks.append(fork)
     }
 
+    /// The time since the start of the animation, as `update` counts it from now on.
+    ///
+    /// The first updates move the start: `beginTime` is the time of the frame before the change, which can be long ago.
+    /// An animation that is added before that must not count from there, or it gets a negative time afterwards.
+    private func elapsedTime(at time: Time) -> Double {
+        let elapsed = time - beginTime
+        return switch phase {
+        case .running: elapsed
+        case .pending: .zero
+        case _ where CoreGlue.shared.hasTestHost(): elapsed
+        case .first: .zero
+        case .second: min(elapsed, longestFirstStep)
+        }
+    }
+
+    /// The time that the first step with a new value covers at most.
+    private var longestFirstStep: Double {
+        max(quantizedFrameInterval, 1.0 / 60.0) + quantizedFrameInterval
+    }
+
     package func combine(
         newAnimation: Animation,
         newInterval: V,
@@ -506,7 +526,7 @@ final package class AnimatorState<V> where V: VectorArithmetic {
             animation = newAnimation
             interval = newInterval
         } else {
-            let elapsed = time - beginTime
+            let elapsed = elapsedTime(at: time)
             var context = AnimationContext(
                 state: state,
                 environment: environment,
@@ -577,10 +597,9 @@ final package class AnimatorState<V> where V: VectorArithmetic {
                 return false
             }
         case .second:
-            let doubleInterval = max(quantizedFrameInterval, 1.0 / 60.0) + quantizedFrameInterval
-            if doubleInterval < time - beginTime {
+            if longestFirstStep < time - beginTime {
                 if !CoreGlue.shared.hasTestHost() {
-                    beginTime = time - doubleInterval
+                    beginTime = time - longestFirstStep
                 }
             }
             phase = .running

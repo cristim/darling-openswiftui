@@ -40,6 +40,7 @@ enum ListSelection<Value: Hashable> {
     }
 
     /// Applies a click on a row and returns the anchor for the next shift-click.
+    /// As on macOS, a selection that stays the same is not written.
     func click(_ value: Value, rows: [Value], anchor: Value?, extending: Bool, toggling: Bool) -> Value {
         switch self {
         case .unselectable:
@@ -49,12 +50,16 @@ enum ListSelection<Value: Hashable> {
                 value, rows: rows, selection: binding.wrappedValue,
                 anchor: anchor, extending: extending, toggling: toggling
             )
-            binding.wrappedValue = result.selection
+            if binding.wrappedValue != result.selection { binding.wrappedValue = result.selection }
             return result.anchor
         case let .optional(binding):
-            binding.wrappedValue = toggling && binding.wrappedValue == value ? nil : value
+            if binding.wrappedValue != value {
+                binding.wrappedValue = value
+            } else if toggling {
+                binding.wrappedValue = nil
+            }
         case let .required(binding):
-            binding.wrappedValue = value
+            if binding.wrappedValue != value { binding.wrappedValue = value }
         }
         return value
     }

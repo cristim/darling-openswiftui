@@ -25,6 +25,29 @@ extension View {
             )
         }
     }
+
+    /// Presents an alert using the given identifiable item as a data source for its content.
+    public nonisolated func alert<Item: Identifiable>(
+        item: Binding<Item?>,
+        content: (Item) -> Alert
+    ) -> some View {
+        let current = item.wrappedValue
+        let alert = current.map(content)
+        let presented = Binding(
+            get: { item.wrappedValue != nil },
+            set: { if !$0 { item.wrappedValue = nil } }
+        )
+        return background {
+            AlertHost<EmptyView>(
+                isPresented: presented,
+                itemID: current.map { AnyHashable($0.id) },
+                title: alert?.title,
+                message: alert?.message,
+                buttons: alert?.buttons ?? [],
+                actions: nil
+            )
+        }
+    }
 }
 
 @available(OpenSwiftUI_v3_0, *)
@@ -120,6 +143,42 @@ extension View {
         alertHost(title: title, isPresented: isPresented, actions: actions, message: message)
     }
 
+    private nonisolated func alertPresentingHost<A: View, T>(
+        title: Text,
+        isPresented: Binding<Bool>,
+        presenting data: T?,
+        actions: (T) -> A,
+        message: (T) -> Text?
+    ) -> some View {
+        let data = isPresented.wrappedValue ? data : nil
+        return background {
+            AlertHost(
+                isPresented: isPresented,
+                title: data.map { _ in title },
+                message: data.flatMap(message),
+                buttons: [],
+                actions: data.map(actions)
+            )
+        }
+    }
+
+    public nonisolated func alert<A: View, M: View, T>(
+        _ titleKey: LocalizedStringKey,
+        isPresented: Binding<Bool>,
+        presenting data: T?,
+        @ViewBuilder actions: (T) -> A,
+        @ViewBuilder message: (T) -> M
+    ) -> some View {
+        alertPresentingHost(
+            title: Text(titleKey),
+            isPresented: isPresented,
+            presenting: data,
+            actions: actions,
+            message: { message($0) as? Text }
+        )
+    }
+
+    @_disfavoredOverload
     public nonisolated func alert<S: StringProtocol, A: View, M: View, T>(
         _ title: S,
         isPresented: Binding<Bool>,
@@ -127,16 +186,57 @@ extension View {
         @ViewBuilder actions: (T) -> A,
         @ViewBuilder message: (T) -> M
     ) -> some View {
-        let data = isPresented.wrappedValue ? data : nil
-        return background {
-            AlertHost(
-                isPresented: isPresented,
-                title: data.map { _ in Text(title) },
-                message: data.flatMap { message($0) as? Text },
-                buttons: [],
-                actions: data.map(actions)
-            )
-        }
+        alertPresentingHost(
+            title: Text(title),
+            isPresented: isPresented,
+            presenting: data,
+            actions: actions,
+            message: { message($0) as? Text }
+        )
+    }
+
+    public nonisolated func alert<A: View, M: View, T>(
+        _ title: Text,
+        isPresented: Binding<Bool>,
+        presenting data: T?,
+        @ViewBuilder actions: (T) -> A,
+        @ViewBuilder message: (T) -> M
+    ) -> some View {
+        alertPresentingHost(
+            title: title,
+            isPresented: isPresented,
+            presenting: data,
+            actions: actions,
+            message: { message($0) as? Text }
+        )
+    }
+
+    public nonisolated func alert<A: View, T>(
+        _ titleKey: LocalizedStringKey,
+        isPresented: Binding<Bool>,
+        presenting data: T?,
+        @ViewBuilder actions: (T) -> A
+    ) -> some View {
+        alertPresentingHost(title: Text(titleKey), isPresented: isPresented, presenting: data, actions: actions) { _ in nil }
+    }
+
+    @_disfavoredOverload
+    public nonisolated func alert<S: StringProtocol, A: View, T>(
+        _ title: S,
+        isPresented: Binding<Bool>,
+        presenting data: T?,
+        @ViewBuilder actions: (T) -> A
+    ) -> some View {
+        alertPresentingHost(title: Text(title), isPresented: isPresented, presenting: data, actions: actions) { _ in nil }
+    }
+
+    public nonisolated func alert<A: View, T>(
+        _ title: Text,
+        isPresented: Binding<Bool>,
+        presenting data: T?,
+        @ViewBuilder actions: (T) -> A
+    ) -> some View {
+        alertPresentingHost(title: title, isPresented: isPresented, presenting: data, actions: actions) { _ in nil }
     }
 }
 
@@ -158,6 +258,33 @@ struct AlertActionsKey: HostPreferenceKey {
 
     static func reduce(value: inout [AlertAction], nextValue: () -> [AlertAction]) {
         value.append(contentsOf: nextValue())
+    }
+}
+
+struct DialogSuppression {
+    var titleKey: LocalizedStringKey
+    var isSuppressed: Binding<Bool>
+}
+
+private struct DialogSuppressionKey: EnvironmentKey {
+    static var defaultValue: DialogSuppression? { nil }
+}
+
+extension EnvironmentValues {
+    var dialogSuppression: DialogSuppression? {
+        get { self[DialogSuppressionKey.self] }
+        set { self[DialogSuppressionKey.self] = newValue }
+    }
+}
+
+@available(OpenSwiftUI_v5_0, *)
+extension View {
+    /// Gives the alerts and dialogs of this view a checkbox to not be asked again.
+    public nonisolated func dialogSuppressionToggle(
+        _ titleKey: LocalizedStringKey,
+        isSuppressed: Binding<Bool>
+    ) -> some View {
+        environment(\.dialogSuppression, DialogSuppression(titleKey: titleKey, isSuppressed: isSuppressed))
     }
 }
 
@@ -201,6 +328,7 @@ struct AlertActionPreference<Label: View>: View {
 @available(OpenSwiftUI_v1_0, *)
 private struct AlertHost<Actions: View>: NSViewRepresentable {
     var isPresented: Binding<Bool>
+    var itemID: AnyHashable? = nil
     var title: Text?
     var message: Text?
     var buttons: [Alert.Button]
@@ -229,6 +357,7 @@ private struct AlertHost<Actions: View>: NSViewRepresentable {
     final class AnchorView: NSView {
         var configuration: (AlertHost, EnvironmentValues)?
         private var alert: NSAlert?
+        private var presentedItemID: AnyHashable?
         private weak var presentingWindow: NSWindow?
         private var updateScheduled = false
 
@@ -270,31 +399,51 @@ private struct AlertHost<Actions: View>: NSViewRepresentable {
         func close() {
             guard let alert else { return }
             self.alert = nil
+            presentedItemID = nil
             presentingWindow?.endSheet(alert.window)
             presentingWindow = nil
         }
 
         private func updatePresentation() {
             guard let (configuration, environment) = configuration,
-                  configuration.isPresented.wrappedValue, let window else {
+                  configuration.isPresented.wrappedValue,
+                  let title = configuration.title,
+                  let window else {
                 close()
                 return
             }
-            guard alert == nil, window.attachedSheet == nil, let title = configuration.title else { return }
+            if alert != nil, presentedItemID != configuration.itemID {
+                close()
+                return
+            }
+            guard alert == nil, window.attachedSheet == nil else { return }
 
             let alert = NSAlert()
             alert.messageText = title.resolveString(in: environment)
             alert.informativeText = configuration.message?.resolveString(in: environment) ?? ""
             let actions = resolveActions(from: configuration, in: environment)
             installButtons(actions, on: alert)
+            let suppression = environment.dialogSuppression
+            if let suppression {
+                alert.showsSuppressionButton = true
+                alert.suppressionButton?.title = Text(suppression.titleKey).resolveString(in: environment)
+                alert.suppressionButton?.state = suppression.isSuppressed.wrappedValue ? .on : .off
+            }
             self.alert = alert
+            presentedItemID = configuration.itemID
             presentingWindow = window
 
             alert.beginSheetModal(for: window) { [weak self, weak alert] response in
                 guard let self, let alert, self.alert === alert else { return }
                 self.alert = nil
+                self.presentedItemID = nil
                 self.presentingWindow = nil
                 let index = response.rawValue - firstAlertButtonReturnValue
+                // Cancelling leaves the binding as it was; any other button writes the checkbox to it. Seen on macOS 26.
+                if let suppression, let button = alert.suppressionButton,
+                   actions.indices.contains(index), actions[index].role != .cancel {
+                    suppression.isSuppressed.wrappedValue = button.state == .on
+                }
                 if actions.indices.contains(index) {
                     actions[index].perform?()
                 }

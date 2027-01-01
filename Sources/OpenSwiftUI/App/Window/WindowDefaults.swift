@@ -203,6 +203,7 @@ struct WindowDefaultsPropertyModifier: PrimitiveSceneModifier {
         case level(WindowLevelRole?)
         case movableByBackground(Bool?)
         case shouldClose(() -> Bool)
+        case visibility(Visibility)
     }
 
     var property: Property
@@ -253,6 +254,8 @@ struct WindowDefaultsPropertyModifier: PrimitiveSceneModifier {
                     item.isMovableByBackground = isMovable
                 case let .shouldClose(shouldClose):
                     item.windowShouldClose = shouldClose
+                case let .visibility(visibility):
+                    item.defaultVisibility = visibility
                 }
                 return item
             })

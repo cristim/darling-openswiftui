@@ -55,6 +55,20 @@ extension Scene {
     }
 }
 
+// MARK: - Scene + defaultVisibility
+
+@available(OpenSwiftUI_v6_0, *)
+@available(iOS, unavailable)
+@available(tvOS, unavailable)
+@available(watchOS, unavailable)
+@available(visionOS, unavailable)
+extension Scene {
+    /// With `.hidden`, the app does not open a window of this scene at launch.
+    nonisolated public func defaultVisibility(_ visibility: Visibility) -> some Scene {
+        modifier(WindowDefaultsPropertyModifier(property: .visibility(visibility)))
+    }
+}
+
 // MARK: - WindowInteractionBehavior
 
 /// A switch for one thing a user can do with a window.

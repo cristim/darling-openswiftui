@@ -34,7 +34,7 @@ private func withList<Content: View>(
     let frame = CGRect(origin: .zero, size: size)
     let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
-    let host = NSHostingView(rootView: content.frame(width: size.width, height: size.height))
+    let host = NSHostingView(rootView: content.listStyle(.plain).frame(width: size.width, height: size.height))
     host.frame = frame
     window.contentView = host
     defer { window.close() }
@@ -83,7 +83,7 @@ func hostedClickSelectsOneValue() throws {
         let selected = Selected()
         let binding = Binding<Int?>(get: { selected.value }, set: { selected.value = $0 })
         let list = List(selection: binding) {
-            ForEach(0..<3, id: \.self) { _ in Color.clear.frame(height: 30) }
+            ForEach(0..<3, id: \.self) { _ in Color.clear.frame(height: 22) }
         }
         try withList(list) { window, _, viewport in
             try click(CGPoint(x: 70, y: 45), in: viewport, window: window)
@@ -105,7 +105,7 @@ func hostedClickReplacesARequiredSelection() throws {
         selected.value = 0
         let binding = Binding<Int>(get: { selected.value ?? -1 }, set: { selected.value = $0 })
         let list = List(selection: binding) {
-            ForEach(0..<3, id: \.self) { _ in Color.clear.frame(height: 30) }
+            ForEach(0..<3, id: \.self) { _ in Color.clear.frame(height: 22) }
         }
         try withList(list) { window, _, viewport in
             try click(CGPoint(x: 70, y: 75), in: viewport, window: window)
@@ -136,7 +136,7 @@ private func color(_ image: NSBitmapImageRep, x: CGFloat, y: CGFloat) throws -> 
 @MainActor
 func listWithoutSelectionRendersItsRows() throws {
     let list = List {
-        ForEach(0..<3, id: \.self) { _ in Color.red.frame(height: 30) }
+        ForEach(0..<3, id: \.self) { _ in Color.red.frame(height: 22) }
     }
     try withList(list) { _, host, _ in
         let image = try bitmap(of: host)
@@ -151,7 +151,7 @@ func listWithoutSelectionRendersItsRows() throws {
 
 @MainActor
 private func threeRows() -> some View {
-    ForEach(0..<3, id: \.self) { _ in Color.clear.frame(height: 30) }
+    ForEach(0..<3, id: \.self) { _ in Color.clear.frame(height: 22) }
 }
 
 @Test(.tags(.aigc))
@@ -226,7 +226,7 @@ func alternatingBorderedRowsDiffer() throws {
     }
 }
 
-/// A sidebar section: a 30 pt header at y 6, then two 20 pt red rows.
+/// A sidebar section: a 30 pt header at y 10, then two red rows of 20 pt with their insets.
 @available(macOS 14.0, *)
 private struct SidebarSection: View {
     @State var expanded: Bool
@@ -268,7 +268,7 @@ private func hasChevron(_ host: NSView) throws -> Bool {
 @available(macOS 14.0, *)
 func collapsedSidebarSectionHidesItsRows() throws {
     for expanded in [true, false] {
-        try withList(SidebarSection(expanded: expanded)) { _, host, _ in
+        try withList(SidebarSection(expanded: expanded), height: 140) { _, host, _ in
             let drawn = try isDrawn(host, x: 70, y: 48)
             #expect(drawn == expanded)
             let chevron = try hasChevron(host)
@@ -281,7 +281,7 @@ func collapsedSidebarSectionHidesItsRows() throws {
 @MainActor
 @available(macOS 14.0, *)
 func nonCollapsibleSectionKeepsItsRowsAndHasNoChevron() throws {
-    try withList(SidebarSection(expanded: false, collapsible: false)) { _, host, _ in
+    try withList(SidebarSection(expanded: false, collapsible: false), height: 140) { _, host, _ in
         let drawn = try isDrawn(host, x: 70, y: 48)
         #expect(drawn)
         let chevron = try hasChevron(host)
@@ -293,7 +293,7 @@ func nonCollapsibleSectionKeepsItsRowsAndHasNoChevron() throws {
 @MainActor
 @available(macOS 14.0, *)
 func headerHasTheMinimumHeaderHeight() throws {
-    try withList(SidebarSection(expanded: true, headerHeight: 50)) { _, host, _ in
+    try withList(SidebarSection(expanded: true, headerHeight: 50), height: 140) { _, host, _ in
         let drawnAt48 = try isDrawn(host, x: 70, y: 48)
         #expect(!drawnAt48)
         let drawnAt68 = try isDrawn(host, x: 70, y: 68)
@@ -306,7 +306,7 @@ func headerHasTheMinimumHeaderHeight() throws {
 @available(macOS 14.0, *)
 func chevronClickTogglesTheSection() throws {
     try Semantics.v6.test {
-        try withList(SidebarSection(expanded: true)) { window, host, viewport in
+        try withList(SidebarSection(expanded: true), height: 140) { window, host, viewport in
             for expanded in [false, true] {
                 try click(CGPoint(x: 116, y: 21), in: viewport, window: window)
                 RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
@@ -377,19 +377,19 @@ private func isBlue(_ host: NSView, y: CGFloat) throws -> Bool {
 @available(macOS 14.0, *)
 func collapsingASectionKeepsTheRowsOfTheNext(inForEach: Bool) throws {
     let model = Expansion()
-    try withList(TwoSections(model: model, inForEach: inForEach), height: 180) { _, host, _ in
+    try withList(TwoSections(model: model, inForEach: inForEach), height: 240) { _, host, _ in
         update(host)
-        let blueAt124 = try isBlue(host, y: 124)
-        #expect(blueAt124)
+        let blueAt160 = try isBlue(host, y: 160)
+        #expect(blueAt160)
         #expect(model.secondSectionAppearances == 2)
         model.sections[0] = false
         update(host)
-        let blueAt80 = try isBlue(host, y: 80)
-        #expect(blueAt80)
-        let blueAt102 = try isBlue(host, y: 102)
-        #expect(blueAt102)
-        let drawnAt146 = try isDrawn(host, x: 70, y: 146)
-        #expect(!drawnAt146)
+        let blueAt100 = try isBlue(host, y: 100)
+        #expect(blueAt100)
+        let blueAt130 = try isBlue(host, y: 130)
+        #expect(blueAt130)
+        let drawnAt160 = try isDrawn(host, x: 70, y: 160)
+        #expect(!drawnAt160)
         #expect(model.secondSectionAppearances == 2)
         model.sections[0] = true
         update(host)
@@ -397,8 +397,8 @@ func collapsingASectionKeepsTheRowsOfTheNext(inForEach: Bool) throws {
         #expect(!blueAt48)
         let drawnAt48 = try isDrawn(host, x: 70, y: 48)
         #expect(drawnAt48)
-        let blueAt124After = try isBlue(host, y: 124)
-        #expect(blueAt124After)
+        let blueAt160After = try isBlue(host, y: 160)
+        #expect(blueAt160After)
     }
 }
 
@@ -407,12 +407,94 @@ func collapsingASectionKeepsTheRowsOfTheNext(inForEach: Bool) throws {
 @available(macOS 14.0, *)
 func disabledListIgnoresTheChevron() throws {
     try Semantics.v6.test {
-        try withList(SidebarSection(expanded: true).disabled(true)) { window, host, viewport in
+        try withList(SidebarSection(expanded: true).disabled(true), height: 140) { window, host, viewport in
             try click(CGPoint(x: 116, y: 21), in: viewport, window: window)
             update(host)
             let drawn = try isDrawn(host, x: 70, y: 48)
             #expect(drawn)
         }
+    }
+}
+
+/// Says that it is the key window, which no window of a test process becomes for sure.
+private final class KeyWindow: NSWindow {
+    var isKey = true
+    override var canBecomeKey: Bool { true }
+    override var isKeyWindow: Bool { isKey }
+}
+
+@MainActor
+private final class Prominences {
+    var isIncreased: [Int: Bool] = [:]
+}
+
+@available(macOS 14.0, *)
+private struct ProminenceProbe: View {
+    let id: Int
+    let record: Prominences
+    @Environment(\.backgroundProminence) private var prominence
+
+    var body: some View {
+        let _ = (record.isIncreased[id] = (prominence == .increased))
+        Color.clear.frame(height: 22)
+    }
+}
+
+@MainActor
+private func keyView(in parent: NSView) -> ListKeyView? {
+    parent as? ListKeyView ?? parent.subviews.lazy.compactMap { keyView(in: $0) }.first
+}
+
+@Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc))
+@MainActor
+@available(macOS 14.0, *)
+func theSelectedRowIsProminentOnlyInAFocusedList() throws {
+    try Semantics.v6.test {
+        _ = NSApplication.shared
+        let record = Prominences()
+        let frame = CGRect(origin: .zero, size: listSize)
+        let window = KeyWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let host = NSHostingView(rootView: List(selection: Binding<Int?>.constant(1)) {
+            // In a stack: as on macOS, a custom view that is itself the row sees the environment of the list, not of its row.
+            ForEach(0..<3, id: \.self) { id in HStack { ProminenceProbe(id: id, record: record) } }
+        }.frame(width: listSize.width, height: listSize.height))
+        host.frame = frame
+        window.contentView = host
+        defer { window.close() }
+
+        @MainActor func settle() {
+            for _ in 0..<2 {
+                host.layoutSubtreeIfNeeded()
+                RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
+            }
+        }
+        @MainActor func expect(focused: Bool, _ location: SourceLocation = #_sourceLocation) throws {
+            settle()
+            let isIncreased = record.isIncreased
+            #expect(isIncreased == [0: false, 1: focused, 2: false], sourceLocation: location)
+            let pixel = try color(bitmap(of: host), x: 70, y: 45)
+            let row = try #require(pixel.usingColorSpace(.sRGB))
+            let background = focused ? NSColor.selectedContentBackgroundColor : .unemphasizedSelectedContentBackgroundColor
+            let expected = try #require(background.usingColorSpace(.sRGB))
+            let difference = abs(row.redComponent - expected.redComponent)
+            #expect(difference < 0.05, sourceLocation: location)
+        }
+
+        settle()
+        window.makeFirstResponder(nil)
+        try expect(focused: false)
+        let list = try #require(keyView(in: host))
+        #expect(window.makeFirstResponder(list))
+        try expect(focused: true)
+        window.isKey = false
+        NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: window)
+        try expect(focused: false)
+        window.isKey = true
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
+        try expect(focused: true)
+        window.makeFirstResponder(nil)
+        try expect(focused: false)
     }
 }
 #endif

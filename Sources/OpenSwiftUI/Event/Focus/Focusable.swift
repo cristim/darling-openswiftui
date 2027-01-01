@@ -449,3 +449,29 @@ extension ResponderNode {
     }
 }
 #endif
+
+// MARK: - FocusableOptions
+
+/// Options of `focusable(_:options:)`, which Xcode 26 imports.
+@available(OpenSwiftUI_v5_0, *)
+public struct FocusableOptions: OptionSet, Sendable {
+    // The bit values of the members below are those that SwiftUI's own getters return on macOS 27.3.
+    public let rawValue: Int
+
+    public init(rawValue: Int) {
+        self.rawValue = rawValue
+    }
+
+    public static var fromMouse: FocusableOptions { .init(rawValue: 1 << 0) }
+
+    public static var platformItemDrawsFocusRingMask: FocusableOptions { .init(rawValue: 1 << 2) }
+}
+
+@available(OpenSwiftUI_v5_0, *)
+extension View {
+    /// Controls whether this view can accept keyboard focus. The options are not acted on: what they change on
+    /// macOS is not documented.
+    nonisolated public func focusable(_ isFocusable: Bool, options: FocusableOptions) -> some View {
+        focusable(isFocusable)
+    }
+}

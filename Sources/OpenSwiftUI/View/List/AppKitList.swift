@@ -54,14 +54,24 @@ public nonisolated struct List<SelectionValue: Hashable, Content: View>: View {
         // Rows are marked only for a list that has a menu or primary action.
         let rows = entry == nil ? nil : contextMenu
         let action = entry?.primaryAction
+        let isSidebar = style.appearance == .sidebar
         return ScrollView {
-            if style.appearance == .sidebar {
-                _VariadicView.Tree(SidebarListRoot(selection: selection, contextMenu: rows, primaryAction: action)) { content }
-            } else {
-                _VariadicView.Tree(ListRoot(selection: selection, contextMenu: rows, primaryAction: action)) { content }
-            }
+            _VariadicView.Tree(ListRoot(selection: selection, contextMenu: rows, primaryAction: action)) { content }
+                .transformEnvironment(\.defaultMinListRowHeight) {
+                    // A sidebar ignores the minimum row height set outside it.
+                    if isSidebar { $0 = sidebarRowHeight }
+                }
+                .transformEnvironment(\.defaultMinListHeaderHeight) { $0 = $0 ?? (isSidebar ? 19 : 28) }
         }
         .environment(\.viewportMenu, isEnabled ? entry.map(menuProvider) : nil)
+    }
+
+    // Evidence for the sizes: black-box observation with rows of known heights (tier 2), rows on macOS 26.7.3 and 15.8.3,
+    // section headers and footers, the gap between sections and tables on 26.7.3 only.
+    // Differences: on macOS headers float while their section scrolls, and a sidebar has a blank row between the views of a header.
+    // Test: AppKitListRowTests.
+    private var sidebarRowHeight: CGFloat {
+        if #available(macOS 26.0, *) { 32 } else { 28 }
     }
 
     private func menuProvider(_ entry: SelectionContextMenu<SelectionValue>) -> ViewportMenuProvider {
@@ -84,17 +94,6 @@ extension List where SelectionValue == Never {
 
 @available(OpenSwiftUI_v1_0, *)
 private struct ListRoot<Value: Hashable>: _VariadicView.UnaryViewRoot {
-    let selection: ListSelection<Value>
-    let contextMenu: ListContextMenu?
-    let primaryAction: ((Set<Value>) -> Void)?
-
-    func body(children: _VariadicView.Children) -> some View {
-        ListRows(selection: selection, contextMenu: contextMenu, primaryAction: primaryAction, children: children)
-    }
-}
-
-@available(OpenSwiftUI_v1_0, *)
-private struct SidebarListRoot<Value: Hashable>: _VariadicView.UnaryViewRoot {
     static var _viewListOptions: Int { _ViewListInputs.Options.requiresNonEmptyGroupParent.rawValue }
 
     let selection: ListSelection<Value>
@@ -106,6 +105,23 @@ private struct SidebarListRoot<Value: Hashable>: _VariadicView.UnaryViewRoot {
     }
 }
 
+/// Makes the content of a row light on the accent color.
+@available(OpenSwiftUI_v1_0, *)
+private struct RowProminence: ViewModifier {
+    let isIncreased: Bool
+
+    func body(content: Content) -> some View {
+        let isIncreased = isIncreased
+        if #available(OpenSwiftUI_v5_0, *) {
+            content.transformEnvironment(\.backgroundProminence) { @Sendable prominence in
+                if isIncreased { prominence = .increased }
+            }
+        } else {
+            content
+        }
+    }
+}
+
 @available(OpenSwiftUI_v1_0, *)
 private struct ListRows<Value: Hashable> {
     @Environment(\.defaultMinListRowHeight) private var minimumRowHeight
@@ -114,6 +130,7 @@ private struct ListRows<Value: Hashable> {
     @Environment(\.appKitListStyle) private var style
     @Environment(\.isEnabled) private var isEnabled
     @State private var anchor: Value?
+    @State private var isFocused = false
     @State private var keyboard = ListKeyboardState<Value>()
     // The last plain click, which a second one on the same row makes a double click.
     @State private var lastClick: (row: Row.ID, time: Double)?
@@ -147,6 +164,7 @@ private struct ListRows<Value: Hashable> {
         let isSectionHeading: Bool
         let isSectionHeader: Bool
         let expansion: Binding<Bool>?
+        let gap: CGFloat
     }
 }
 
@@ -154,32 +172,35 @@ private struct ListRows<Value: Hashable> {
 extension ListRows: View {
     var body: some View {
         var occurrences: [AnyHashable: Int] = [:]
+        let isSidebar = style.appearance == .sidebar
+        var gap: CGFloat = 0
         let rows = children.enumerated().compactMap { index, child -> Row? in
-            if style.appearance == .sidebar, child[IsEmptyViewTraitKey.self] { return nil }
+            var isSectionHeader = false
+            let isSectionFooter = child[IsSectionFooterTraitKey.self]
+            if #available(OpenSwiftUI_v4_0, *) {
+                isSectionHeader = child[IsSectionHeaderTraitKey.self]
+            }
+            // A section without a header has an empty view in its place. As on macOS, that has a gap too, and so has every
+            // view of a header.
+            if isSectionHeader, index > 0 { gap += style.sectionGap }
+            if child[IsEmptyViewTraitKey.self] { return nil }
             // Child IDs can repeat across separate section sublists. Hidden rows count
             // too, or collapsing a section would hand its IDs to later rows.
             let childID = child.id
             let occurrence = occurrences[childID, default: 0]
             occurrences[childID] = occurrence + 1
-            let isSectionHeading: Bool
-            var isSectionHeader = false
             var expansion: Binding<Bool>?
-            if style.appearance == .sidebar {
-                if #available(OpenSwiftUI_v4_0, *) {
-                    isSectionHeader = child[IsSectionHeaderTraitKey.self]
-                    isSectionHeading = isSectionHeader || child[IsSectionFooterTraitKey.self]
-                    if child[IsCollapsibleTraitKey.self] {
-                        expansion = child[IsExpandedTraitKey.self]
-                    }
-                    if !isSectionHeader, expansion?.wrappedValue == false { return nil }
-                } else {
-                    isSectionHeading = child[IsSectionFooterTraitKey.self]
+            if #available(OpenSwiftUI_v4_0, *) {
+                if isSidebar, child[IsCollapsibleTraitKey.self] {
+                    expansion = child[IsExpandedTraitKey.self]
                 }
-            } else {
-                isSectionHeading = false
             }
+            if !isSectionHeader, expansion?.wrappedValue == false { return nil }
+            if isSidebar, isSectionFooter { return nil }
+            let isSectionHeading = isSectionHeader || isSectionFooter
+            defer { gap = 0 }
             let value: Value?
-            if isSectionHeading {
+            if isSectionHeading || !child.isSelectionEnabled {
                 value = nil
             } else {
                 switch child[TagValueTraitKey<Value>.self] {
@@ -189,30 +210,31 @@ extension ListRows: View {
             }
             return Row(id: .init(childID: childID, occurrence: occurrence), content: child,
                        selectionValue: value, index: index, isSectionHeading: isSectionHeading,
-                       isSectionHeader: isSectionHeader, expansion: expansion)
+                       isSectionHeader: isSectionHeader, expansion: expansion, gap: gap)
         }
-        VStack(alignment: .leading, spacing: style.appearance == .sidebar ? 2 : 0) {
+        VStack(alignment: .leading, spacing: 0) {
             ForEach(rows) { row in
                 if row.isSectionHeading {
                     row.content
-                        .font(.caption.weight(.semibold))
+                        .font(.subheadline.weight(.semibold))
                         .foregroundColor(.secondary)
-                        .padding(.horizontal, 8)
-                        .padding(.top, 6)
-                        .frame(maxWidth: .infinity, minHeight: row.isSectionHeader ? minimumHeaderHeight.map { max(0, $0) } : nil,
-                               alignment: .leading)
+                        .padding(.horizontal, isSidebar ? 6 : style.rowMargin)
+                        .padding(.vertical, isSidebar ? 0 : 4)
+                        .frame(maxWidth: .infinity, minHeight: max(0, minimumHeaderHeight ?? 0), alignment: .leading)
                         .overlay(disclosure(row.isSectionHeader ? row.expansion : nil), alignment: .trailing)
+                        .padding(.top, row.gap)
                 } else {
                     selectableRow(row, rows: rows)
+                        .padding(.top, row.gap)
                 }
             }
         }
         .modifier(ListKeyboard(
             rows: rows.compactMap { row in row.selectionValue.map { (value: $0, content: row.content) } },
-            selection: selection, anchor: $anchor, state: keyboard, primaryAction: primaryAction
+            selection: selection, anchor: $anchor, isFocused: $isFocused, state: keyboard, primaryAction: primaryAction
         ))
         .padding(.horizontal, style.insetsRows ? 8 : 0)
-        .padding(.vertical, style.appearance == .sidebar ? 6 : 0)
+        .padding(.vertical, style.insetsRows ? 10 : 0)
     }
 
     @ViewBuilder
@@ -234,23 +256,28 @@ extension ListRows: View {
         let customBackground = row.content[ListRowBackgroundTraitKey.self]
         let background = rowBackground(selected: selected, index: row.index, hasCustom: customBackground != nil)
         let badge = row.content[BadgeTraitKey.self]
-        let margin: CGFloat = style.insetsRows ? 8 : 0
+        let level = row.content[BadgeLevelTraitKey.self]
         // Always the same stacks, so that a row keeps its state when its badge comes or goes.
         // The inner one keeps a Divider row horizontal.
         let content = HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 0) { tintedRowContent(row) }
+            rowContent(row, isProminent: selected && isFocused)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if badge != 0 {
                 Text(verbatim: String(badge))
-                    .foregroundColor(.secondary)
+                    .foregroundColor(level == .increased ? .white
+                        : level == .decreased ? Color.secondary.opacity(0.5) : .secondary)
                     .accessibilityHidden(false)
                     .accessibilityLabel(String(badge))
+                    .padding(.horizontal, level == .increased ? 6 : 0)
+                    .background(level == .increased ? Capsule().fill(Color.red) : nil, alignment: .center)
             }
         }
         let view = separatedRow(row, content: content
             .padding(row.content[ListRowInsetsTraitKey.self]
-                ?? EdgeInsets(top: 0, leading: margin, bottom: 0, trailing: margin))
+                ?? EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+            .padding(.horizontal, style.rowMargin)
             .frame(maxWidth: .infinity, minHeight: max(0, minimumRowHeight), alignment: .leading))
+            .modifier(RowProminence(isIncreased: selected && isFocused))
             .background(rowHighlight(background), alignment: .center)
             .background(customBackground, alignment: .center)
             .background(rowMarker(row.selectionValue), alignment: .center)
@@ -291,7 +318,7 @@ extension ListRows: View {
         }
     }
 
-    // The row keeps one structure with or without edges and tint, so a change keeps its state.
+    // The row keeps one structure with or without edges, so a change keeps its state.
     @ViewBuilder
     private func separatedRow<Content: View>(_ row: Row, content: Content) -> some View {
         if #available(OpenSwiftUI_v4_0, *) {
@@ -316,20 +343,15 @@ extension ListRows: View {
     }
 
     @ViewBuilder
-    private func tintedRowContent(_ row: Row) -> some View {
-        if #available(OpenSwiftUI_v3_0, *) {
-            let tintColor: Color? = switch row.content[ListItemTintTraitKey.self]?.storage {
-            case let .fixed(color), let .preferred(color): color
-            case .monochrome: .primary
-            case nil: nil
-            }
-            row.content.transformEnvironment(\.tint) { value in
-                if let tintColor {
-                    value = AnyShapeStyle(tintColor)
-                }
-            }
+    private func rowContent(_ row: Row, isProminent: Bool) -> some View {
+        let content = VStack(alignment: .leading, spacing: 0) { row.content }
+        if #available(OpenSwiftUI_v2_0, *) {
+            content.environment(\.listSymbolColor, style.stylesLabelSymbols ? ListSymbolColor(
+                itemTint: row.content[ListItemTintTraitKey.self],
+                isSidebar: style.appearance == .sidebar, isProminent: isProminent
+            ) : nil)
         } else {
-            row.content
+            content
         }
     }
 
@@ -344,7 +366,7 @@ extension ListRows: View {
 
     private func rowBackground(selected: Bool, index: Int, hasCustom: Bool) -> Color {
         if selected {
-            return Color(NSColor.selectedContentBackgroundColor)
+            return Color(isFocused ? NSColor.selectedContentBackgroundColor : .unemphasizedSelectedContentBackgroundColor)
         }
         if !hasCustom, (alternatesRows ?? style.alternatesRows) == true {
             let palette: [NSColor]? = NSColor.alternatingContentBackgroundColors
@@ -353,6 +375,11 @@ extension ListRows: View {
             }
         }
         return .clear
+    }
+}
+extension _VariadicView_Children.Element {
+    fileprivate var isSelectionEnabled: Bool {
+        if #available(OpenSwiftUI_v5_0, *) { self[IsSelectionEnabledTraitKey.self] } else { true }
     }
 }
 #endif

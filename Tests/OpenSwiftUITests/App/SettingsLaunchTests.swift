@@ -105,6 +105,7 @@ extension AppWindowsControllerSuites.SettingsLaunchTests {
         let appMenu = try #require(application.mainMenu?.items.first?.submenu)
         #expect(appMenu.items.compactMap(\.action) == [
             #selector(NSApplication.orderFrontStandardAboutPanel(_:)),
+            #selector(NSApplication.hide(_:)),
             #selector(NSApplication.terminate(_:)),
         ])
     }
@@ -147,7 +148,7 @@ extension AppWindowsControllerSuites.SettingsLaunchTests {
     }
 
     @Test
-    func launchInstallsNoMenuWithoutCommandsOrSettings() async {
+    func launchInstallsAMenuWithoutCommandsOrSettings() async {
         let application = NSApplication.shared
         let previousMenu = application.mainMenu
         defer { application.mainMenu = previousMenu }
@@ -157,7 +158,7 @@ extension AppWindowsControllerSuites.SettingsLaunchTests {
         // Before the suspension, during which other tests open windows.
         let opened = application.windows.filter { !existing.contains(ObjectIdentifier($0)) }
         await drainMainQueue()
-        #expect(application.mainMenu == nil)
+        #expect(application.mainMenu?.items.dropFirst().map(\.title) == ["File", "Edit", "Window"])
         opened.forEach { $0.close() }
         withExtendedLifetime(delegate) {}
     }
@@ -172,11 +173,11 @@ extension AppWindowsControllerSuites.SettingsLaunchTests {
         graph.instantiate()
         let delegate = launch(graph)
         let mainMenu = try #require(application.mainMenu)
-        #expect(mainMenu.items.dropFirst().map(\.title) == ["Tools", "Debug"])
+        #expect(mainMenu.items.dropFirst().map(\.title) == ["File", "Edit", "Tools", "Debug", "Window"])
         try #require(CommandApp.showsTools).wrappedValue = false
         Update.ensure { graph.flushTransactions() }
         await drainMainQueue()
-        #expect(mainMenu.items.dropFirst().map(\.title) == ["Debug"])
+        #expect(mainMenu.items.dropFirst().map(\.title) == ["File", "Edit", "Debug", "Window"])
         withExtendedLifetime(delegate) {}
     }
 

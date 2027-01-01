@@ -31,7 +31,7 @@ private func makeList<Content: View>(_ content: Content) -> (NSWindow, KeyRecord
     let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     let recorder = KeyRecorder(frame: frame)
-    let host = NSHostingView(rootView: content.frame(width: frame.width, height: frame.height))
+    let host = NSHostingView(rootView: content.listStyle(.plain).frame(width: frame.width, height: frame.height))
     host.frame = frame
     recorder.addSubview(host)
     window.contentView = recorder
@@ -63,7 +63,7 @@ private let (deleteKey, upArrow, downArrow) = ("\u{7f}", "\u{f700}", "\u{f701}")
 @MainActor
 private func rows(_ ids: Range<Int>, of model: Model, disabled: Int? = nil) -> some View {
     ForEach(ids, id: \.self) { id in
-        Color.clear.frame(height: 30).deleteDisabled(id == disabled)
+        Color.clear.frame(height: 22).deleteDisabled(id == disabled)
     }
     .onDelete { model.deleted.append($0.map { $0 }) }
 }
@@ -118,7 +118,7 @@ private struct StateRows: View {
 
     var body: some View {
         List(selection: model.binding) {
-            ForEach(items, id: \.self) { _ in Color.clear.frame(height: 30) }
+            ForEach(items, id: \.self) { _ in Color.clear.frame(height: 22) }
                 .onDelete { offsets in
                     model.deleted.append(offsets.map { $0 })
                     for offset in offsets.reversed() { items.remove(at: offset) }
@@ -149,9 +149,9 @@ private struct SharedRows: View {
     var body: some View {
         let ids = positional ? Array(items.indices) : items
         List(selection: model.binding) {
-            ForEach(ids.prefix(2), id: \.self) { _ in Color.clear.frame(height: 30) }
+            ForEach(ids.prefix(2), id: \.self) { _ in Color.clear.frame(height: 22) }
                 .onDelete { remove($0, from: 0) }
-            ForEach(ids.dropFirst(2), id: \.self) { _ in Color.clear.frame(height: 30) }
+            ForEach(ids.dropFirst(2), id: \.self) { _ in Color.clear.frame(height: 22) }
                 .onDelete { remove($0, from: 2) }
         }
     }
@@ -244,7 +244,7 @@ func aPrimaryActionAloneTakesKeyFocusUnlessDisabled(disabled: Bool) throws {
     model.selection = [1]
     var runs: [Set<Int>] = []
     let list = List(selection: model.binding) {
-        ForEach(0..<3, id: \.self) { _ in Color.clear.frame(height: 30) }
+        ForEach(0..<3, id: \.self) { _ in Color.clear.frame(height: 22) }
     }
     .contextMenu(forSelectionType: Int.self) { _ in EmptyView() } primaryAction: { runs.append($0) }
     .disabled(disabled)

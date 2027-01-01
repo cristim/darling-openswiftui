@@ -30,6 +30,7 @@ nonisolated struct AppKitNavigationSplitView<Sidebar: View, Detail: View>: NSVie
     static func _modifyBridgedViewInputs(_ inputs: inout _ViewInputs) {
         inputs.preferences.remove(SplitColumnWidthKey.self)
         inputs.preferences.remove(InspectorColumnWidthKey.self)
+        inputs.preferences.remove(FixedSidebarKey.self)
     }
 
     @MainActor
@@ -55,6 +56,7 @@ nonisolated struct AppKitNavigationSplitView<Sidebar: View, Detail: View>: NSVie
             transaction: context.transaction
         )
         context.coordinator.update(visibility: $visibility, isBound: isVisibilityBound)
+        context.coordinator.update(isSidebarFixed: environment.isSidebarFixed)
     }
 
     @MainActor
@@ -265,6 +267,17 @@ class AppKitSidePaneCoordinator: NSObject {
 @available(OpenSwiftUI_v4_0, *)
 final class AppKitSplitViewCoordinator: AppKitSidePaneCoordinator {
     private var visibility: Binding<NavigationSplitViewVisibility> = .constant(.all)
+    private var isFixedByEnvironment = false
+    private var isFixedByContent = false
+
+    func update(isSidebarFixed: Bool) {
+        isFixedByEnvironment = isSidebarFixed
+        applyFixedSidebar()
+    }
+
+    private func applyFixedSidebar() {
+        sideItem?.canCollapse = !(isFixedByEnvironment || isFixedByContent)
+    }
 
     func makeView(sidebar: AnyView, detail: AnyView, isSidebarCollapsed: Bool) -> NSView {
         makeView(contents: [sidebar, detail], isSideCollapsed: isSidebarCollapsed) {
@@ -284,8 +297,13 @@ final class AppKitSplitViewCoordinator: AppKitSidePaneCoordinator {
     }
 
     override func root(_ content: AnyView, pane: Int) -> AnyView {
-        AnyView(content.onPreferenceChange(SplitColumnWidthKey.self) { [weak self] width in
+        let sized = content.onPreferenceChange(SplitColumnWidthKey.self) { [weak self] width in
             self?.setColumnWidth(width, pane: pane)
+        }
+        guard pane == sideIndex else { return AnyView(sized) }
+        return AnyView(sized.onPreferenceChange(FixedSidebarKey.self) { [weak self] fixed in
+            self?.isFixedByContent = fixed
+            self?.applyFixedSidebar()
         })
     }
 

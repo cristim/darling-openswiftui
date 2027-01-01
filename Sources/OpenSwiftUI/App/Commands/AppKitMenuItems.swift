@@ -44,6 +44,8 @@ struct MenuEntriesKey: HostPreferenceKey {
 @MainActor
 struct MenuReader {
     private let host = NSHostingView(rootView: AnyView(EmptyView()))
+    /// While AppKit searches the menus for a key equivalent, the event it searches for.
+    fileprivate(set) var searchedEvent: NSEvent?
 
     init() {
         host.viewGraph.addPreference(MenuEntriesKey.self)
@@ -156,6 +158,8 @@ final class AppKitEntriesMenu: NSObject, NSMenuDelegate {
         target: AutoreleasingUnsafeMutablePointer<AnyObject?>,
         action: UnsafeMutablePointer<Selector?>
     ) -> Bool {
+        var reader = reader
+        reader.searchedEvent = event
         willUpdate(reader)
         rebuild()
         return false

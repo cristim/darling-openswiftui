@@ -97,9 +97,14 @@ extension VisualEffect {
     ///
     /// - Returns: This effect, followed by the offset.
     public func offset(x: CGFloat = 0, y: CGFloat = 0) -> some VisualEffect {
+        offset(CGSize(width: x, height: y))
+    }
+
+    /// Moves the view by the horizontal and vertical amounts specified in `offset`.
+    public func offset(_ offset: CGSize) -> some VisualEffect {
         ModifiedContent(
             content: self,
-            modifier: ModifierVisualEffect(base: _OffsetEffect(offset: CGSize(width: x, height: y)))
+            modifier: ModifierVisualEffect(base: _OffsetEffect(offset: offset))
         )
     }
 
@@ -114,6 +119,40 @@ extension VisualEffect {
         ModifiedContent(
             content: self,
             modifier: ModifierVisualEffect(base: _OpacityEffect(opacity: opacity))
+        )
+    }
+
+    /// Scales this view's rendered output by the given vertical and horizontal size amounts.
+    public func scaleEffect(_ scale: CGSize, anchor: UnitPoint = .center) -> some VisualEffect {
+        ModifiedContent(
+            content: self,
+            modifier: ModifierVisualEffect(base: _ScaleEffect(scale: scale, anchor: anchor))
+        )
+    }
+
+    /// Scales this view's rendered output uniformly in both directions.
+    public func scaleEffect(_ s: CGFloat, anchor: UnitPoint = .center) -> some VisualEffect {
+        scaleEffect(CGSize(width: s, height: s), anchor: anchor)
+    }
+
+    /// Scales this view's rendered output by the given horizontal and vertical amounts.
+    public func scaleEffect(x: CGFloat = 1.0, y: CGFloat = 1.0, anchor: UnitPoint = .center) -> some VisualEffect {
+        scaleEffect(CGSize(width: x, height: y), anchor: anchor)
+    }
+
+    /// Rotates this view's rendered output in two dimensions around the specified point.
+    public func rotationEffect(_ angle: Angle, anchor: UnitPoint = .center) -> some VisualEffect {
+        ModifiedContent(
+            content: self,
+            modifier: ModifierVisualEffect(base: _RotationEffect(angle: angle, anchor: anchor))
+        )
+    }
+
+    /// Sets a clipping shape for this visual effect.
+    public func clipShape<S>(_ shape: S, style: FillStyle = FillStyle()) -> some VisualEffect where S: Shape {
+        ModifiedContent(
+            content: self,
+            modifier: ModifierVisualEffect(base: _ClipEffect(shape: shape, style: style))
         )
     }
 }

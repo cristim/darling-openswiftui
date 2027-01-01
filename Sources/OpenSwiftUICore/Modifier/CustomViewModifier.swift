@@ -51,7 +51,7 @@ public struct _ViewModifier_Content<Modifier>: PrimitiveView where Modifier: Vie
 /// your behalf.
 @available(OpenSwiftUI_v5_0, *)
 public struct PlaceholderContentView<Value>: View {
-    package init() {}
+    nonisolated package init() {}
 
     nonisolated public static func _makeView(view: _GraphValue<Self>, inputs: _ViewInputs) -> _ViewOutputs {
         providerMakeView(view: view, inputs: inputs)

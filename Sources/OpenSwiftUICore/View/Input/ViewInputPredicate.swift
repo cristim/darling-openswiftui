@@ -7,7 +7,7 @@
 
 // MARK: - ViewInputPredicate
 
-package protocol ViewInputPredicate {
+public protocol ViewInputPredicate {
     static func evaluate(inputs: _GraphInputs) -> Bool
 
     static func evaluate(listInputs: _ViewListInputs) -> Bool
@@ -18,7 +18,7 @@ extension ViewInputPredicate {
         evaluate(inputs: inputs.base)
     }
 
-    package static func evaluate(listInputs: _ViewListInputs) -> Bool {
+    public static func evaluate(listInputs: _ViewListInputs) -> Bool {
         evaluate(inputs: listInputs.base)
     }
 }
