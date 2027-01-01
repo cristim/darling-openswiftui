@@ -126,10 +126,7 @@ class AppKitGestureRecognizer: NSGestureRecognizer {
         // release without its press must not bind one either.
         let hit = hitResponder(for: event)
         platformViewOwnsMouse = hit.isPlatformView
-        guard !platformViewOwnsMouse else {
-            takenMouseDown = nil
-            return
-        }
+        guard !platformViewOwnsMouse else { return }
         // Before the gestures, whose actions may move the focus on.
         hit.responder?.focusForClick()
         let isTaken = sendMouseEvent(event, phase: .began, button: .primary)
