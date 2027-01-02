@@ -3,6 +3,7 @@
 //  OpenSwiftUITests
 
 #if os(macOS)
+import AppKit
 import CoreGraphics
 import Foundation
 import OpenSwiftUI
@@ -90,20 +91,22 @@ struct CAHostingLayerControlTests {
 
 @MainActor
 private func renderBytes(_ layer: CALayer, width: Int, height: Int) -> [UInt8] {
-    var bytes = [UInt8](repeating: 0, count: width * height * 4)
-    bytes.withUnsafeMutableBytes { raw in
-        let context = CGBitmapContextCreate(
-            raw.baseAddress,
-            width,
-            height,
-            8,
-            width * 4,
-            CGColorSpaceCreateDeviceRGB(),
-            CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue)
-        )!
-        layer.render(in: context)
-    }
-    return bytes
+    let rep = NSBitmapImageRep(
+        bitmapDataPlanes: nil,
+        pixelsWide: width,
+        pixelsHigh: height,
+        bitsPerSample: 8,
+        samplesPerPixel: 4,
+        hasAlpha: true,
+        isPlanar: false,
+        colorSpaceName: .deviceRGB,
+        bytesPerRow: width * 4,
+        bitsPerPixel: 32
+    )!
+    let context = NSGraphicsContext(bitmapImageRep: rep)!.cgContext
+    layer.render(in: context)
+    guard let data = rep.bitmapData else { return [] }
+    return Array(UnsafeBufferPointer(start: data, count: width * height * 4))
 }
 
 @MainActor
