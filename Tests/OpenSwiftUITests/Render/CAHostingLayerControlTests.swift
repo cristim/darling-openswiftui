@@ -129,8 +129,7 @@ private func renderBytes(_ layer: CALayer, width: Int, height: Int) -> [UInt8] {
 
 @MainActor
 private func click<Content: View>(_ layer: CAHostingLayer<Content>, at point: CGPoint) {
-    let now = CAHostingLayerEvent.Instant.now
-    _ = layer.send(event: .mousePressed(button: .primary, location: point, instant: now))
-    _ = layer.send(event: .mouseLifted(button: .primary, location: point, instant: now))
+    _ = layer.send(event: .mousePressed(button: .primary, location: point, instant: .now))
+    _ = layer.send(event: .mouseLifted(button: .primary, location: point, instant: .now))
 }
 #endif
