@@ -31,11 +31,14 @@ struct BorderedButtonSurface<Label: View>: View, UnaryView {
     @Environment(\._buttonBorderShape) private var borderShape
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.groupedButtonMetrics) private var groupMetrics
+    #if os(macOS)
+    @Environment(\.isHostedByCALayer) private var isHostedByCALayer
+    #endif
     @Environment(\.tintColor) private var tint
 
     var body: some View {
         #if os(macOS)
-        if groupMetrics != nil {
+        if groupMetrics != nil && !isHostedByCALayer {
             surface.overlay { GroupedButtonAction(action: action) }
         } else {
             tappableSurface

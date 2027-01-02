@@ -35,6 +35,11 @@ public struct SwitchToggleStyle: ToggleStyle {
     @Environment(\.tintColor)
     private var controlTint: Color?
 
+    #if os(macOS)
+    @Environment(\.isHostedByCALayer)
+    private var isHostedByCALayer: Bool
+    #endif
+
     #if os(iOS) || os(visionOS)
     @Environment(\.placementTint)
     private var placementTint: [TintPlacement: AnyShapeStyle]
@@ -71,7 +76,13 @@ public struct SwitchToggleStyle: ToggleStyle {
             #if os(iOS) || os(visionOS)
             Switch(isOn: configuration.$isOn, tint: tint, thumbTint: placementTint[.switchThumb], font: font)
             #elseif os(macOS)
-            Switch(isOn: configuration.$isOn, tint: tint, font: font)
+            Group {
+                if isHostedByCALayer {
+                    LayerSwitch(isOn: configuration.$isOn, tint: tint ?? controlTint)
+                } else {
+                    Switch(isOn: configuration.$isOn, tint: tint, font: font)
+                }
+            }
             #else
             _openSwiftUIPlatformUnimplementedFailure()
             #endif
@@ -159,6 +170,44 @@ private final class PlatformSwitch: NSSwitch, AcceptsFirstMouseCustomizing {
             customAcceptsFirstMouse ?? super.acceptsFirstMouse(for: event)
         } else {
             effectiveAcceptsFirstMouse ?? super.acceptsFirstMouse(for: event)
+        }
+    }
+}
+
+private struct LayerSwitch: View {
+    @Binding var isOn: Bool
+    var tint: Color?
+    @Environment(\.controlSize) private var controlSize
+    @Environment(\.isEnabled) private var isEnabled
+
+    private var trackSize: CGSize {
+        switch controlSize {
+        case .mini: CGSize(width: 26, height: 15)
+        case .small: CGSize(width: 32, height: 18)
+        case .large, .extraLarge: CGSize(width: 44, height: 24)
+        default: CGSize(width: 38, height: 22)
+        }
+    }
+
+    var body: some View {
+        let size = trackSize
+        let inset: CGFloat = 2
+        let knob = size.height - inset * 2
+        ZStack(alignment: isOn ? .trailing : .leading) {
+            Capsule()
+                .fill(isOn ? (tint ?? Color.accentColor) : Color.primary.opacity(0.18))
+            Circle()
+                .fill(Color.white)
+                .frame(width: knob, height: knob)
+                .padding(inset)
+        }
+        .frame(width: size.width, height: size.height)
+        .opacity(isEnabled ? 1 : 0.5)
+        .contentShape(Capsule())
+        .onTapGesture {
+            if isEnabled {
+                isOn.toggle()
+            }
         }
     }
 }
