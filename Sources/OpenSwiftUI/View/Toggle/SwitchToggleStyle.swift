@@ -35,11 +35,6 @@ public struct SwitchToggleStyle: ToggleStyle {
     @Environment(\.tintColor)
     private var controlTint: Color?
 
-    #if os(macOS)
-    @Environment(\.isHostedByCALayer)
-    private var isHostedByCALayer: Bool
-    #endif
-
     #if os(iOS) || os(visionOS)
     @Environment(\.placementTint)
     private var placementTint: [TintPlacement: AnyShapeStyle]
@@ -76,13 +71,7 @@ public struct SwitchToggleStyle: ToggleStyle {
             #if os(iOS) || os(visionOS)
             Switch(isOn: configuration.$isOn, tint: tint, thumbTint: placementTint[.switchThumb], font: font)
             #elseif os(macOS)
-            Group {
-                if isHostedByCALayer {
-                    LayerSwitch(isOn: configuration.$isOn, tint: tint ?? controlTint)
-                } else {
-                    Switch(isOn: configuration.$isOn, tint: tint, font: font)
-                }
-            }
+            SwitchToggleControl(isOn: configuration.$isOn, tint: tint, controlTint: controlTint, font: font)
             #else
             _openSwiftUIPlatformUnimplementedFailure()
             #endif
@@ -170,6 +159,22 @@ private final class PlatformSwitch: NSSwitch, AcceptsFirstMouseCustomizing {
             customAcceptsFirstMouse ?? super.acceptsFirstMouse(for: event)
         } else {
             effectiveAcceptsFirstMouse ?? super.acceptsFirstMouse(for: event)
+        }
+    }
+}
+
+private struct SwitchToggleControl: View {
+    @Binding var isOn: Bool
+    var tint: Color?
+    var controlTint: Color?
+    var font: Font
+    @Environment(\.isHostedByCALayer) private var isHostedByCALayer
+
+    var body: some View {
+        if isHostedByCALayer {
+            LayerSwitch(isOn: $isOn, tint: tint ?? controlTint)
+        } else {
+            Switch(isOn: $isOn, tint: tint, font: font)
         }
     }
 }

@@ -31,15 +31,12 @@ struct BorderedButtonSurface<Label: View>: View, UnaryView {
     @Environment(\._buttonBorderShape) private var borderShape
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.groupedButtonMetrics) private var groupMetrics
-    #if os(macOS)
-    @Environment(\.isHostedByCALayer) private var isHostedByCALayer
-    #endif
     @Environment(\.tintColor) private var tint
 
     var body: some View {
         #if os(macOS)
-        if groupMetrics != nil && !isHostedByCALayer {
-            surface.overlay { GroupedButtonAction(action: action) }
+        if groupMetrics != nil {
+            GroupedSurfaceAction(surface: surface, isEnabled: isEnabled, action: action)
         } else {
             tappableSurface
         }
@@ -162,6 +159,24 @@ private struct GroupedButtonAction: NSViewRepresentable, NonDrawingPlatformView 
             weakDispatchUpdate { [weak self] in
                 self?.action?()
             }
+        }
+    }
+}
+
+@available(OpenSwiftUI_v3_0, *)
+private struct GroupedSurfaceAction<Surface: View>: View {
+    let surface: Surface
+    let isEnabled: Bool
+    let action: () -> Void
+    @Environment(\.isHostedByCALayer) private var isHostedByCALayer
+
+    var body: some View {
+        if isHostedByCALayer {
+            surface.onTapGesture {
+                if isEnabled { action() }
+            }
+        } else {
+            surface.overlay { GroupedButtonAction(action: action) }
         }
     }
 }

@@ -11,20 +11,14 @@ import OpenSwiftUICore
 @available(OpenSwiftUI_v1_0, *)
 public struct CheckboxToggleStyle: ToggleStyle {
     @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.isHostedByCALayer) private var isHostedByCALayer
     @Environment(\.labelsVisibility) private var labelsVisibility
 
     public init() {}
 
     public func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 4) {
-            if isHostedByCALayer {
-                LayerCheckboxControl(state: configuration.stateBinding)
-                    .fixedSize()
-            } else {
-                CheckboxControl(state: configuration.stateBinding)
-                    .fixedSize()
-            }
+            CheckboxToggleControl(state: configuration.stateBinding)
+                .fixedSize()
             if labelsVisibility != .hidden {
                 configuration.label
                     .onTapGesture {
@@ -33,6 +27,19 @@ public struct CheckboxToggleStyle: ToggleStyle {
                         }
                     }
             }
+        }
+    }
+}
+
+private struct CheckboxToggleControl: View {
+    @Binding var state: ToggleState
+    @Environment(\.isHostedByCALayer) private var isHostedByCALayer
+
+    var body: some View {
+        if isHostedByCALayer {
+            LayerCheckboxControl(state: $state)
+        } else {
+            CheckboxControl(state: $state)
         }
     }
 }
