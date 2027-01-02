@@ -92,14 +92,14 @@ struct CAHostingLayerControlTests {
 private func renderBytes(_ layer: CALayer, width: Int, height: Int) -> [UInt8] {
     var bytes = [UInt8](repeating: 0, count: width * height * 4)
     bytes.withUnsafeMutableBytes { raw in
-        let context = CGContext(
-            data: raw.baseAddress,
-            width: width,
-            height: height,
-            bitsPerComponent: 8,
-            bytesPerRow: width * 4,
-            space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        let context = CGBitmapContextCreate(
+            raw.baseAddress,
+            width,
+            height,
+            8,
+            width * 4,
+            CGColorSpaceCreateDeviceRGB(),
+            CGImageAlphaInfo.premultipliedLast.rawValue
         )!
         layer.render(in: context)
     }
