@@ -178,6 +178,19 @@ public class CAHostingLayer<Content>: CALayer where Content: View {
         }
     }
 
+    override dynamic public func hitTest(_ p: CGPoint) -> CALayer? {
+        guard !isHidden, opacity > 0 else { return nil }
+        let localPoint = convert(p, from: superlayer)
+        guard bounds.contains(localPoint) else { return nil }
+        let hit = Update.ensure {
+            if !isUpdating && (!propertiesNeedingUpdate.isEmpty || viewGraph.rootResponders == nil) {
+                render(interval: 0, updateDisplayList: false, targetTimestamp: nil)
+            }
+            return (responderNode as? ViewResponder)?.hitTest(globalPoint: localPoint, radius: 1)
+        }
+        return hit != nil ? self : nil
+    }
+
     public var rootView: Content {
         didSet {
             invalidateProperties(.rootView, mayDeferUpdate: true)
