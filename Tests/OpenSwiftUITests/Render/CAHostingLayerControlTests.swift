@@ -99,7 +99,7 @@ private func renderBytes(_ layer: CALayer, width: Int, height: Int) -> [UInt8] {
             8,
             width * 4,
             CGColorSpaceCreateDeviceRGB(),
-            CGImageAlphaInfo.premultipliedLast.rawValue
+            CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue)
         )!
         layer.render(in: context)
     }
